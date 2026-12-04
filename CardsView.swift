@@ -12,6 +12,7 @@ struct CardsView: View {
     @Query private var allReceipts: [Receipt]
     @Environment(\.modelContext) private var modelContext
     @AppStorage("faceIDLockEnabled") private var lockEnabled = true
+    @AppStorage(ScanView.customCameraKey) private var useCustomCamera = false
 
     @State private var formTarget: CardFormTarget? = nil
     @State private var pendingKindChange: PendingKindChange? = nil
@@ -127,6 +128,12 @@ struct CardsView: View {
                         Label("Khoá bằng Face ID", systemImage: "faceid")
                     }
                     Text("Bật khoá: mỗi lần mở app phải xác nhận Face ID hoặc mật mã máy. Máy không có Face ID/mật mã thì app mở bình thường, không khoá cứng.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Toggle(isOn: $useCustomCamera) {
+                        Label("Camera riêng của app", systemImage: "camera.viewfinder")
+                    }
+                    Text("Tắt (mặc định): dùng máy quét tài liệu của Apple — tự tìm tờ giấy và tự chụp. Bật: dùng camera riêng của app (đang thử nghiệm).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     LabeledContent("Nơi lưu ảnh gốc", value: "Trong app (Files → Sổ Hóa Đơn)")

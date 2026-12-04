@@ -78,6 +78,13 @@ struct ScanView: View {
     // bị từ chối quyền) anh chọn đường lùi này thì đổi sang máy
     // quét hệ thống trong cùng một cover.
     @State private var useSystemScanner = false
+    /// SCAN-APPLE (anh báo 2026-12-04, bản 20 + 21: camera tự
+    /// dựng "rất khó để scan"): máy quét VisionKit của Apple
+    /// là đường chụp MẶC ĐỊNH; camera tự dựng của app giữ lại
+    /// làm tuỳ chọn ở Thẻ & Cài Đặt. Hai đường dùng chung bước
+    /// lưu ảnh gốc + làm phẳng + đọc (flattenThenRead).
+    @AppStorage(ScanView.customCameraKey) private var useCustomCamera = false
+    static let customCameraKey = "glkeeper.useCustomCamera"
     @State private var showPhotoPicker = false
     @State private var pickerItem: PhotosPickerItem? = nil
     @State private var isProcessing = false
@@ -275,7 +282,7 @@ struct ScanView: View {
             .fullScreenCover(isPresented: $showCamera, onDismiss: {
                 useSystemScanner = false
             }) {
-                if useSystemScanner {
+                if useSystemScanner || !useCustomCamera {
                     systemScannerCover
                 } else {
                     // S1: đường chụp chính là camera tự dựng.
