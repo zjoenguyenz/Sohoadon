@@ -30,6 +30,8 @@ struct BenchView: View {
     // so với tuần tự (mặc định app = tuần tự cho tới khi số đo
     // trên máy chứng minh có lợi).
     @State private var parallelCandidatesOn: Bool = false
+    // ENGINE-EXP-EARLY: đo A/B nhận sớm ảnh gốc đã khép E1+E2.
+    @State private var earlyAcceptOn: Bool = false
     @State private var langMode: Int = 0
     // Gate D (G5): trạng thái tự kiểm một chạm — tiến trình
     // thật nằm trong BenchSelfCheck (ghi xuống đĩa từng bước),
@@ -171,6 +173,12 @@ struct BenchView: View {
                         .onChange(of: parallelCandidatesOn) { _, newValue in
                             ReceiptReader.candidateConcurrency =
                                 newValue ? 2 : 1
+                        }
+                    Toggle("Nhận sớm ảnh gốc đã khép sổ (thí nghiệm)",
+                           isOn: $earlyAcceptOn)
+                        .onChange(of: earlyAcceptOn) { _, newValue in
+                            ReceiptReader.acceptClosedOriginalEarly =
+                                newValue
                         }
                     Picker("Ngôn ngữ engine", selection: $langMode) {
                         Text("Hiện tại: vi-VT + en-US").tag(0)

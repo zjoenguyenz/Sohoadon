@@ -864,6 +864,15 @@ enum ReceiptReader {
     /// lợi thật; trần 2 vì đỉnh bộ nhớ Vision (N3-FIX, jetsam).
     static var candidateConcurrency = 1
 
+    /// ENGINE-EXP-EARLY (THÍ NGHIỆM, ĐỔI HÀNH VI — chờ anh duyệt
+    /// theo số đo): khi ảnh GỐC một trang đã khép CẢ E1 (Σ món =
+    /// subtotal) VÀ E2 (subtotal + thuế = total trong 2¢) thì
+    /// nhận luôn, không dựng/đọc các ứng viên phái sinh. Hệ quả
+    /// đã biết: mất alternates thu hoạch từ lượt thua, và một
+    /// ứng viên phái sinh điểm cao hơn (E3/integrity) không còn
+    /// cơ hội thắng. false = đường đầy đủ như cũ.
+    static var acceptClosedOriginalEarly = false
+
     // CI-FIX-6: CIDocumentEnhancer (lọc ML của CoreImage) là
     // nghi phạm H1 của crash run #44 và lợi ích của nó chưa
     // từng được đo trên thiết bị — cách ly sau cờ mặc định TẮT
@@ -1183,10 +1192,26 @@ enum ReceiptReader {
         var jobs: [CandidateJob] = []
         var binarizedStep: CandidateStep? = nil
         var enhancedSeen = 0
-        for step in CandidateChain.steps {
+        // ENGINE-EXP-EARLY: đọc ảnh gốc TRƯỚC; khép cả E1+E2 thì
+        // dừng chuỗi ở đây (xem acceptClosedOriginalEarly).
+        var earlyOriginal: CandidateRun? = nil
+        var acceptedEarly = false
+        if acceptClosedOriginalEarly, !multiPage,
+           let step = CandidateChain.steps.first(where: { $0.kind == "original" }) {
+            stageBreadcrumb?("candidate-original-early")
+            earlyOriginal = runCandidate(step: step, images: pages,
+                                         engine: engine, core: req.core)
+            if let r = earlyOriginal, r.evaluation.e1Closed,
+               r.evaluation.e2Within2c {
+                acceptedEarly = true
+                flags.append("early-accept-original")
+            }
+        }
+        for step in CandidateChain.steps where !acceptedEarly {
             stageBreadcrumb?("candidate-\(step.kind)")
             switch step.kind {
             case "original":
+                if earlyOriginal != nil { continue }
                 jobs.append(CandidateJob(step: step, images: pages,
                                          gateVerdict: nil))
             case "perspective":
@@ -1240,7 +1265,8 @@ enum ReceiptReader {
         }
         jobs.removeAll()
         var anyE1Closed = false
-        for case let run? in jobRuns {
+        // Ảnh gốc đã đọc sớm đứng ĐẦU như thứ tự chuỗi cũ.
+        for case let run? in [earlyOriginal] + jobRuns {
             runs.append(run)
             anyE1Closed = anyE1Closed || run.evaluation.e1Closed
         }
