@@ -453,6 +453,12 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     private var lastAnalysisAt = Date.distantPast
     private var stableQuad: [CGPoint]?
     private var readySince: Date?
+    /// CAM-AUTO: mốc bắt đầu chuỗi khung ỔN ĐỊNH (chỉ xét độ
+    /// trôi, không xét nét) — đường lùi tự chụp khi phép đo nét
+    /// trên khung xem trước hạ mẫu không đạt ngưỡng (tờ dài nằm
+    /// nhỏ trong khung: chữ chỉ còn 1–2 px ở 640 px).
+    private var steadySince: Date?
+    private var lastCameraLogAt = Date.distantPast
 
     // Sổ sách nét — chỉ chạm trên main.
     private var lastFocusCenter: CGPoint?
@@ -755,6 +761,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         guard let obs = FlatScan.detectDocumentQuad(in: cg) else {
             stableQuad = nil
             readySince = nil
+            steadySince = nil
             DispatchQueue.main.async { [weak self] in
                 self?.updateTracking(quad: nil, stableSeconds: 0)
             }
@@ -787,6 +794,8 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         // trong S1S2-DIFF.md cho phần chênh vật liệu nguồn còn
         // chờ cổng đo trên máy thật.
         var sharpOK = false
+        var blurMeasured = -1.0
+        var blurThreshold = 0.0
         if let grid = LuminanceGrid.fromImage(cg) {
             let xs = corners.map { Double($0.x) }
             let ys = corners.map { Double($0.y) }
@@ -800,17 +809,25 @@ final class ReceiptCameraController: NSObject, ObservableObject,
                     * pow(grid.downsampleFactor,
                           thresholds.blurScaleExponent)
                 sharpOK = blur >= thresholds.blurMin
+                blurMeasured = blur
+                blurThreshold = thresholds.blurMin
             }
         }
 
-        // Ổn định: góc lệch so với tứ giác mở cửa sổ <= 0,012
+        // Ổn định: góc lệch so với tứ giác mở cửa sổ <= 0,025
         // thì cửa sổ giữ nguyên; lệch hơn là mở cửa sổ mới.
+        // CAM-AUTO (video anh 2026-12-04, máy cầm tay): ngưỡng cũ
+        // 0,012 (~8 px trên khung 640) nhỏ hơn độ rung tay + độ
+        // nhiễu góc của Vision trên tờ dài — cửa sổ bị mở lại
+        // liên tục và app không bao giờ tự chụp.
         var driftOK = false
+        var driftValue = -1.0
         if let reference = stableQuad {
             let drift = zip(corners, reference).map { current, ref in
                 hypot(Double(current.x - ref.x), Double(current.y - ref.y))
             }.max() ?? 1
-            if drift <= 0.012 { driftOK = true }
+            driftValue = drift
+            if drift <= Self.autoCaptureDriftMax { driftOK = true }
             else { stableQuad = corners }
         } else {
             stableQuad = corners
@@ -822,9 +839,31 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         } else {
             readySince = nil
         }
-        let stableSeconds = readySince.map {
+        if driftOK {
+            if steadySince == nil { steadySince = now }
+        } else {
+            steadySince = nil
+        }
+        var stableSeconds = readySince.map {
             now.timeIntervalSince($0)
         } ?? 0
+        // CAM-AUTO: đường lùi — tờ giữ yên đủ lâu mà phép đo nét
+        // trên khung xem trước vẫn chưa đạt thì vẫn tự chụp; ảnh
+        // TOÀN PHÂN GIẢI sau chụp còn qua kiểm ống kính bẩn/mờ và
+        // cổng chất lượng của bộ đọc như ảnh chụp tay.
+        let steadySeconds = steadySince.map {
+            now.timeIntervalSince($0)
+        } ?? 0
+        if steadySeconds >= Self.autoCaptureSteadyFallback {
+            stableSeconds = max(stableSeconds, 0.9)
+        }
+        if now.timeIntervalSince(lastCameraLogAt) >= 2 {
+            lastCameraLogAt = now
+            DiagLog.log(.app, String(
+                format: "CAMERA: blur=%.4f/%.4f drift=%.4f steady=%.1fs ready=%.1fs focus=%@",
+                blurMeasured, blurThreshold, driftValue, steadySeconds,
+                stableSeconds, focusSettled ? "yên" : "đang nét"))
+        }
         DispatchQueue.main.async { [weak self] in
             self?.updateTracking(quad: deviceCorners,
                                  stableSeconds: stableSeconds)
@@ -841,6 +880,12 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     /// camera sau): điểm dọc gốc-trên (u, v) = (x, 1 - y) ứng với
     /// điểm thiết bị (v, 1 - u) — đúng công thức chạm-để-lấy-nét
     /// ở chế độ dọc của Apple. Khung chưa xoay: (x, 1 - y) như cũ.
+    /// CAM-AUTO: độ trôi góc tối đa (hệ chuẩn hoá) để coi là
+    /// đang giữ yên, và số giây giữ yên để tự chụp khi phép đo
+    /// nét trên khung xem trước không đạt.
+    static let autoCaptureDriftMax = 0.025
+    static let autoCaptureSteadyFallback = 1.8
+
     static func devicePoint(fromVision p: CGPoint,
                             bufferRotated: Bool) -> CGPoint {
         bufferRotated
@@ -870,14 +915,14 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     /// Điểm nét/điểm sáng bám tâm tứ giác hoá đơn: đổi hệ
     /// Vision -> điểm thiết bị -> điểm lớp xem trước -> điểm
     /// quan tâm của thiết bị (đúng chuỗi đổi hệ AVFoundation).
-    /// Chỉ đặt lại khi tâm đã dịch > 0,02 để camera khỏi "săn"
+    /// Chỉ đặt lại khi tâm đã dịch > 0,06 để camera khỏi "săn"
     /// nét liên tục; điểm anh chạm tay thắng trong ~2,5 giây.
     private func updateFocusPoint(for quad: [CGPoint]) {
         if Date() < userFocusOverrideUntil { return }
         let cx = quad.reduce(0.0) { $0 + Double($1.x) } / 4
         let cy = quad.reduce(0.0) { $0 + Double($1.y) } / 4
         if let last = lastFocusCenter,
-           hypot(cx - Double(last.x), cy - Double(last.y)) < 0.02 {
+           hypot(cx - Double(last.x), cy - Double(last.y)) < 0.06 {
             return
         }
         lastFocusCenter = CGPoint(x: cx, y: cy)
@@ -1033,6 +1078,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         analysisQueue.async { [weak self] in
             self?.stableQuad = nil
             self?.readySince = nil
+            self?.steadySince = nil
         }
     }
 
