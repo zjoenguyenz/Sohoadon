@@ -252,6 +252,21 @@ enum CandidateFactory {
         if squashed.contains("TOTAL"), hasLongCardMask(text) {
             return make("TENDER")
         }
+        // INFO-LINES (2026-12-04, tờ Walgreens #07547 anh gửi):
+        // dòng THÔNG TIN giá/tiết kiệm mà nhiều chuỗi in kèm số
+        // tiền — KHÔNG phải món (tiền món là dòng giá bán của
+        // nó) và KHÔNG phải neo tổng ("TOTAL SAVINGS 26.37" từng
+        // rơi vào họ TOTAL theo luật contains bên dưới). Bản cũ
+        // cộng "REGULAR PRICE 24.99" / "RETURN VALUE 12.50" thành
+        // món ma (Σ món 67.55 vs tạm tính 27.99). Chỉ khớp TIỀN
+        // TỐ của các cụm thuần thông tin; KHÔNG khớp "SAVINGS"
+        // trần — dòng "<tiệm> SAVINGS 1.00-" là dòng ĐIỀU CHỈNH
+        // có thể tham gia đẳng thức tạm tính (đã có luật riêng ở
+        // tầng món). Họ PROMO: tầng món loại cứng, tầng tổng không
+        // lấy làm neo.
+        for prefix in Self.infoLinePrefixes where squashed.hasPrefix(prefix) {
+            return make("PROMO")
+        }
         if squashed.contains("TOTAL") || squashed.contains("AMOUNTDUE")
             || squashed.contains("BALANCEDUE") {
             return make("TOTAL")
@@ -272,6 +287,14 @@ enum CandidateFactory {
         }
         return make("NONE")
     }
+
+    /// INFO-LINES: tiền tố (đã gập khoảng trắng, viết hoa) của
+    /// dòng thông tin giá/tiết kiệm — xem labelFamily.
+    static let infoLinePrefixes: [String] = [
+        "REGULARPRICE", "REGPRICE", "ORIGINALPRICE", "ORIGPRICE",
+        "RETURNVALUE", "YOUSAVED", "YOUSAVE", "YOURSAVINGS",
+        "TOTALSAVINGS", "SAVINGSVALUE", "TODAYSSAVINGS",
+    ]
 
     /// Dãy ký tự mặt nạ thẻ liên tiếp dài ≥ 6 (*, •, ●) —
     /// dấu hiệu dòng biên lai thanh toán (EMV/tender), dùng
