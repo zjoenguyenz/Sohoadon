@@ -350,11 +350,17 @@ struct ReceiptListView: View {
             if onlyNeedsReview && receipt.status != .needsReview { return false }
             if let kindFilter, receipt.classification != kindFilter { return false }
             if !searchText.isEmpty {
-                let needle = searchText.lowercased()
-                let inVendor = receipt.vendor.lowercased().contains(needle)
-                let inCategory = receipt.category.lowercased().contains(needle)
-                let inItems = receipt.items.contains { $0.name.lowercased().contains(needle) }
-                let inText = receipt.ocrRawText.lowercased().contains(needle)
+                // SEARCH-FOLD (2026-12-04): tìm không phân biệt hoa/
+                // thường VÀ không phân biệt dấu — gõ "hoa don" ra
+                // "hoá đơn", "sams" ra "SAM'S" (bản cũ chỉ hạ chữ
+                // thường nên gõ thiếu dấu là không ra gì).
+                let needle = searchText.trimmingCharacters(in: .whitespaces)
+                let opts: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+                func has(_ hay: String) -> Bool { hay.range(of: needle, options: opts) != nil }
+                let inVendor = has(receipt.vendor)
+                let inCategory = has(receipt.category)
+                let inItems = receipt.items.contains { has($0.name) }
+                let inText = has(receipt.ocrRawText)
                 if !(inVendor || inCategory || inItems || inText) { return false }
             }
             return true
@@ -1230,10 +1236,9 @@ struct ReceiptDetailView: View {
                         extraNames: extraNames,
                         receiptID: deletedID,
                         stillReferenced: stillReferenced)
-                    // P2-1: kích lượt gương — tờ vừa xoá khỏi
+                    // Kích lượt đồng bộ Drive — tờ vừa xoá khỏi
                     // kho sẽ được đối chiếu manifest và chuyển
-                    // bản gương vào _deleted/ (không xoá cứng).
-                    MirrorSync.requestSync(using: modelContext)
+                    // bản Drive vào _deleted/ (không xoá cứng).
                     DriveSync.requestSync(using: modelContext)
                     dismiss()
                 } else {
@@ -1304,8 +1309,7 @@ struct ReceiptDetailView: View {
         // trông như đã gắn thành công.
         if saveContextOrFalse(modelContext) {
             reattachError = nil
-            // P2-1: bằng chứng vừa đổi — kích lượt gương.
-            MirrorSync.requestSync(using: modelContext)
+            // P2-1: bằng chứng vừa đổi — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
         } else {
             reattachError = "Ảnh đã lưu vào máy nhưng ghi nhận vào hoá đơn không thành công — anh thử gắn lại giúp."
@@ -1390,8 +1394,7 @@ struct ReceiptDetailView: View {
         // việc ghi nhận bản quét mới đã LƯU được thật.
         if saveContextOrFalse(modelContext) {
             rescanError = nil
-            // P2-1: bằng chứng vừa đổi — kích lượt gương.
-            MirrorSync.requestSync(using: modelContext)
+            // P2-1: bằng chứng vừa đổi — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
             // S2: bộ bằng chứng vừa đổi — sinh bản scan phẳng
             // cho các trang quét mới ở nền (chỉ để hiển thị;
@@ -1490,8 +1493,7 @@ struct ReceiptDetailView: View {
         receipt.reviewedAt = Date()
         if saveContextOrFalse(modelContext) {
             saveError = nil
-            // P2-1: trạng thái duyệt vừa đổi — kích lượt gương.
-            MirrorSync.requestSync(using: modelContext)
+            // P2-1: trạng thái duyệt vừa đổi — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
         } else {
             receipt.status = oldStatus
@@ -1710,8 +1712,7 @@ struct ReceiptDetailView: View {
         // khi hạ cánh đã LƯU được; bản cũ nuốt lỗi mà vẫn báo
         // thành công trong khi số trên máy vẫn là số cũ.
         if saveContextOrFalse(modelContext) {
-            // P2-1: số liệu vừa đọc lại — kích lượt gương.
-            MirrorSync.requestSync(using: modelContext)
+            // P2-1: số liệu vừa đọc lại — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
             // Vẽ lại theo số mới: đồng bộ 3 state của khối Phân loại về đúng
             // giá trị vừa hạ cánh (kể cả khi gợi ý vừa đổi loại/mục).
@@ -1787,8 +1788,7 @@ struct ReceiptDetailView: View {
         if saveContextOrFalse(modelContext) {
             savedNote = true
             saveError = nil
-            // P2-1: thay đổi vừa lưu — kích lượt gương.
-            MirrorSync.requestSync(using: modelContext)
+            // P2-1: thay đổi vừa lưu — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
         } else {
             savedNote = false
@@ -2706,8 +2706,29 @@ struct ReviewView: View {
         return "cùng mã chống trùng của tiệm"
     }
 
+    /// FL-287 (gắn log chẩn đoán, KHÔNG đổi hành vi): dạng của
+    /// khoá hiệu lực cho dòng DEDUPE-CHECK — TC = khoá mạnh TC#,
+    /// GEN = khoá yếu GEN|tiệm|ngày|tổng, NONE = không có khoá.
+    private func dedupeFormText(_ key: String?) -> String {
+        guard let key else { return "NONE" }
+        if key.hasPrefix("GEN|") { return "GEN" }
+        if key.hasPrefix("SAMS-TC-") || key.hasPrefix("TC-") { return "TC" }
+        return "NONE"
+    }
+
     private func checkDuplicate() {
-        guard let key = currentDedupeKey() else { duplicateCount = 0; return }
+        guard let key = currentDedupeKey() else {
+            duplicateCount = 0
+            // FL-287: chỉ phục vụ dòng log — đếm tổng số tờ đã
+            // lưu bằng một fetch chỉ-đọc; quyết định của hàm
+            // không đổi (không khoá -> không trùng, không đụng
+            // cờ duplicateCheckFailed như bản gốc).
+            let storedCount = (try? modelContext.fetch(
+                FetchDescriptor<Receipt>()))?.count ?? 0
+            DiagLog.log(.read, "DEDUPE-CHECK key=nil form=NONE "
+                + "stored=\(storedCount) match=0 fetchFailed=false")
+            return
+        }
         // Lọc trong bộ nhớ thay cho #Predicate so sánh String? — loại bỏ điểm
         // rủi ro biên dịch với macro predicate trên cột optional (đã xử lý khi duyệt).
         // N2-FIX: bản cũ `(try? fetch) ?? []` biến lỗi đọc sổ
@@ -2718,9 +2739,17 @@ struct ReviewView: View {
             let all = try modelContext.fetch(FetchDescriptor<Receipt>())
             duplicateCount = all.filter { $0.dedupeKey == key }.count
             duplicateCheckFailed = false
+            // FL-287: dòng log kết án ở cuối hàm (chỉ ghi log).
+            DiagLog.log(.read, "DEDUPE-CHECK key=\(key) "
+                + "form=\(dedupeFormText(key)) stored=\(all.count) "
+                + "match=\(duplicateCount) fetchFailed=false")
         } catch {
             duplicateCount = 0
             duplicateCheckFailed = true
+            // FL-287: dòng log kết án ở cuối hàm (chỉ ghi log).
+            DiagLog.log(.read, "DEDUPE-CHECK key=\(key) "
+                + "form=\(dedupeFormText(key)) stored=0 "
+                + "match=0 fetchFailed=true")
         }
     }
 
@@ -2986,10 +3015,9 @@ struct ReviewView: View {
                 category: receipt.category,
                 taxCategoryRaw: learnedCategory?.rawValue))
         onDone()
-        // P2-1: gương thư mục Files chạy nền sau mỗi lần lưu
-        // hoá đơn mới thành công (lớp phụ — không chặn luồng
-        // lưu, không ném lỗi về màn Kiểm Lại).
-        MirrorSync.requestSync(using: modelContext)
+        // Đồng bộ Drive chạy nền sau mỗi lần lưu hoá đơn
+        // mới thành công (lớp phụ — không chặn luồng lưu,
+        // không ném lỗi về màn Kiểm Lại).
         DriveSync.requestSync(using: modelContext)
     }
 }
