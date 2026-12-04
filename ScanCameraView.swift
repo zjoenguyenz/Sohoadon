@@ -275,16 +275,16 @@ final class CameraPreviewView: UIView {
         onTap?(gesture.location(in: self))
     }
 
-    /// Vẽ khung từ 4 góc Vision; stable = khung xanh (điều kiện
-    /// đang khép, sắp tự chụp), chưa ổn định = khung vàng.
+    /// Vẽ khung từ 4 góc ĐÃ ĐỔI sang hệ điểm thiết bị (xem
+    /// ReceiptCameraController.devicePoint); stable = khung xanh
+    /// (điều kiện đang khép, sắp tự chụp), chưa ổn định = vàng.
     func updateQuad(points: [CGPoint]?, stable: Bool) {
         guard let points, points.count == 4 else {
             quadLayer.path = nil
             return
         }
         let path = UIBezierPath()
-        for (index, point) in points.enumerated() {
-            let devicePoint = CGPoint(x: point.x, y: 1 - point.y)
+        for (index, devicePoint) in points.enumerated() {
             let layerPoint = previewLayer.layerPointConverted(
                 fromCaptureDevicePoint: devicePoint)
             if index == 0 { path.move(to: layerPoint) }
@@ -762,6 +762,16 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         }
         let corners = [obs.topLeft, obs.topRight,
                        obs.bottomRight, obs.bottomLeft]
+        // CAM-FIX: khung phân tích đã XOAY DỌC (videoRotationAngle
+        // 90 ở connection của videoOutput) nên toạ độ Vision nằm
+        // trong hệ ảnh dọc — phải đổi đúng sang hệ điểm thiết bị
+        // (luôn theo cảm biến nằm ngang) trước khi vẽ khung/đặt
+        // điểm nét. Bản cũ đổi như khung nằm ngang: tráo trục,
+        // khung vẽ thành dải ngang lệch tờ và điểm nét lệch tờ.
+        let bufferRotated = connection.videoRotationAngle == 90
+        let deviceCorners = corners.map {
+            Self.devicePoint(fromVision: $0, bufferRotated: bufferRotated)
+        }
 
         // Độ sắc nét vùng tứ giác trên lưới sáng hạ mẫu, so với
         // ngưỡng cổng chất lượng hiện hành SAU CHUẨN HOÁ — L1
@@ -816,7 +826,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
             now.timeIntervalSince($0)
         } ?? 0
         DispatchQueue.main.async { [weak self] in
-            self?.updateTracking(quad: corners,
+            self?.updateTracking(quad: deviceCorners,
                                  stableSeconds: stableSeconds)
         }
     }
@@ -825,6 +835,20 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     /// nhật trạng thái, bám điểm nét theo tâm tứ giác, và TỰ
     /// CHỤP khi cửa sổ điều kiện đã đủ ~0,9 giây + máy đã hết
     /// đang lấy nét.
+    /// CAM-FIX: điểm Vision (chuẩn hoá, gốc DƯỚI-trái, trên khung
+    /// phân tích) -> điểm thiết bị AVFoundation (chuẩn hoá, gốc
+    /// trên-trái theo cảm biến nằm ngang). Khung dọc (xoay 90°,
+    /// camera sau): điểm dọc gốc-trên (u, v) = (x, 1 - y) ứng với
+    /// điểm thiết bị (v, 1 - u) — đúng công thức chạm-để-lấy-nét
+    /// ở chế độ dọc của Apple. Khung chưa xoay: (x, 1 - y) như cũ.
+    static func devicePoint(fromVision p: CGPoint,
+                            bufferRotated: Bool) -> CGPoint {
+        bufferRotated
+            ? CGPoint(x: 1 - p.y, y: 1 - p.x)
+            : CGPoint(x: p.x, y: 1 - p.y)
+    }
+
+    /// `quad` ở hệ điểm thiết bị (đã đổi ở captureOutput).
     private func updateTracking(quad: [CGPoint]?, stableSeconds: Double) {
         guard unavailableMessage == nil, phase != .paused else { return }
         onQuadOverlayUpdate?(quad, stableSeconds > 0)
@@ -857,12 +881,9 @@ final class ReceiptCameraController: NSObject, ObservableObject,
             return
         }
         lastFocusCenter = CGPoint(x: cx, y: cy)
-        guard let layer = previewLayer else { return }
-        let devicePoint = CGPoint(x: cx, y: 1 - cy)
-        let layerPoint = layer.layerPointConverted(
-            fromCaptureDevicePoint: devicePoint)
-        let poi = layer.captureDevicePointConverted(fromLayerPoint: layerPoint)
-        setFocusPOI(poi)
+        // CAM-FIX: quad đã ở hệ điểm thiết bị — tâm của nó CHÍNH
+        // là điểm quan tâm (focus/exposure POI dùng cùng hệ này).
+        setFocusPOI(CGPoint(x: cx, y: cy))
     }
 
     private func setFocusPOI(_ poi: CGPoint) {
