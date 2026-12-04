@@ -832,7 +832,34 @@ enum ReceiptReader {
     // của chuỗi ứng viên; app chính để nil (không đổi hành vi).
     // App chết giữa chuỗi thì dòng cuối cùng chỉ đích danh tầng
     // chết — thay cho việc phải xin .ips vòng ngoài.
-    static var stageBreadcrumb: ((String) -> Void)? = nil
+    ///
+    /// ENGINE-OPT-2: chuỗi ứng viên nay chạy OCR song song (xem
+    /// candidateConcurrency) nên móc có thể bị gọi từ nhiều luồng
+    /// — closure được bọc khoá để vỏ đo (ghi file) nhận từng dòng
+    /// nguyên vẹn, tuần tự. Cách gọi `stageBreadcrumb?(...)` và
+    /// cách gán không đổi.
+    static var stageBreadcrumb: ((String) -> Void)? {
+        get { breadcrumbStorage }
+        set {
+            breadcrumbStorage = newValue.map { inner in
+                { step in
+                    breadcrumbLock.lock()
+                    defer { breadcrumbLock.unlock() }
+                    inner(step)
+                }
+            }
+        }
+    }
+    private static var breadcrumbStorage: ((String) -> Void)? = nil
+    private static let breadcrumbLock = NSLock()
+
+    /// ENGINE-OPT-2: số lượt OCR ứng viên chạy cùng lúc trong
+    /// MỘT lần đọc. Mỗi ứng viên là một ảnh độc lập (engine
+    /// không trạng thái, parse thuần) nên kết quả và THỨ TỰ
+    /// ứng viên giữ nguyên — chỉ đổi thời gian. Trần 2 để đỉnh
+    /// bộ nhớ Vision không nhân lên quá mức (bề mặt jetsam,
+    /// N3-FIX). 1 = tuần tự như bản cũ (vỏ đo bật để đo A/B).
+    static var candidateConcurrency = 2
 
     // CI-FIX-6: CIDocumentEnhancer (lọc ML của CoreImage) là
     // nghi phạm H1 của crash run #44 và lợi ích của nó chưa
@@ -1023,6 +1050,47 @@ enum ReceiptReader {
         var scoreComponents: [String: Double]
         var gateVerdict: String? = nil
         var stitchStatus: String? = nil
+        /// ENGINE-OPT-3: lưới độ sáng của `image` khi ứng viên là
+        /// MỘT ảnh (nil ở đa trang) — winner dùng lại.
+        var grid: LuminanceGrid? = nil
+    }
+
+    /// ENGINE-OPT-2: chạy `count` job độc lập, tối đa
+    /// candidateConcurrency job cùng lúc; kết quả trả về theo
+    /// ĐÚNG chỉ số job (không theo thứ tự xong) nên người gọi
+    /// thấy y hệt bản tuần tự.
+    private static func runCandidateJobs(
+        _ count: Int,
+        _ body: (Int) -> CandidateRun?) -> [CandidateRun?] {
+        let width = min(max(1, candidateConcurrency), count)
+        guard width > 1 else { return (0..<count).map(body) }
+        final class Slots {
+            let lock = NSLock()
+            var next = 0
+            var results: [CandidateRun?]
+            init(_ n: Int) { results = Array(repeating: nil, count: n) }
+            func take() -> Int {
+                lock.lock(); defer { lock.unlock() }
+                let i = next
+                next += 1
+                return i
+            }
+            func put(_ i: Int, _ r: CandidateRun?) {
+                lock.lock(); defer { lock.unlock() }
+                results[i] = r
+            }
+        }
+        let slots = Slots(count)
+        withoutActuallyEscaping(body) { work in
+            DispatchQueue.concurrentPerform(iterations: width) { _ in
+                while true {
+                    let i = slots.take()
+                    if i >= count { break }
+                    slots.put(i, work(i))
+                }
+            }
+        }
+        return slots.results
     }
 
     /// G2 — THU HOẠCH ĐA-LƯỢT: với mỗi dòng của ứng viên
@@ -1093,43 +1161,47 @@ enum ReceiptReader {
         var flags: [String] = ["candidate-dewarp-not-produced"]
         var runs: [CandidateRun] = []
 
-        // Ứng viên theo đúng thứ tự CandidateChain.steps; bước
-        // nào không sinh được thì bỏ qua (trừ original — luôn có).
+        // ENGINE-OPT-2: hai pha thay cho một vòng xen kẽ.
+        // Pha 1 (tuần tự, đúng thứ tự CandidateChain.steps): dựng
+        // ảnh cho mọi ứng viên KHÔNG điều kiện — bước nào không
+        // sinh được thì bỏ qua (trừ original — luôn có); cờ ghi
+        // đúng thứ tự cũ. Pha 2: OCR+ráp+parse các ứng viên đó
+        // song song (trần candidateConcurrency), gom lại theo
+        // ĐÚNG thứ tự job nên `runs` y hệt bản tuần tự. Bước
+        // binarized phụ thuộc kết quả (chỉ khi chưa ứng viên nào
+        // khép E1) nên vẫn chạy SAU, tuần tự, như cũ.
+        // Bộ nhớ ảnh: bản cũ cũng giữ ảnh của mọi ứng viên tới
+        // lúc chấm điểm — dựng trước không làm tăng đỉnh ảnh.
+        struct CandidateJob {
+            var step: CandidateStep
+            var images: [CGImage]
+            var gateVerdict: String?
+        }
+        var jobs: [CandidateJob] = []
+        var binarizedStep: CandidateStep? = nil
         var enhancedSeen = 0
-        var anyE1Closed = false
         for step in CandidateChain.steps {
             stageBreadcrumb?("candidate-\(step.kind)")
             switch step.kind {
             case "original":
-                if let run = runCandidate(step: step, images: pages,
-                                          engine: engine, core: req.core) {
-                    runs.append(run)
-                    anyE1Closed = anyE1Closed || run.evaluation.e1Closed
-                }
+                jobs.append(CandidateJob(step: step, images: pages,
+                                         gateVerdict: nil))
             case "perspective":
                 // Đa trang: đa dạng ứng viên để sau phiên đo (xem
                 // đầu mục) — chỉ đường một trang mới sinh phái sinh.
                 guard !multiPage, let first = pages.first else { continue }
                 let (img, verdict) = perspectiveCandidate(from: first)
                 guard let img else { continue }
-                if let run = runCandidate(step: step, images: [img],
-                                          engine: engine, core: req.core) {
-                    var run = run
-                    run.gateVerdict = verdict
-                    runs.append(run)
-                    anyE1Closed = anyE1Closed || run.evaluation.e1Closed
-                }
+                jobs.append(CandidateJob(step: step, images: [img],
+                                         gateVerdict: verdict))
             case "dewarp":
                 continue // chưa có bản thực thi — cờ đã ghi ở trên
             case "shadowRemoved":
                 guard !multiPage, let first = pages.first,
                       let img = ciVariant(first, kind: "shadowRemoved")
                 else { continue }
-                if let run = runCandidate(step: step, images: [img],
-                                          engine: engine, core: req.core) {
-                    runs.append(run)
-                    anyE1Closed = anyE1Closed || run.evaluation.e1Closed
-                }
+                jobs.append(CandidateJob(step: step, images: [img],
+                                         gateVerdict: nil))
             case "enhanced":
                 enhancedSeen += 1
                 guard !multiPage, let first = pages.first else { continue }
@@ -1142,29 +1214,47 @@ enum ReceiptReader {
                 }
                 guard let img = ciVariant(first, kind: variant)
                 else { continue }
-                if let run = runCandidate(step: step, images: [img],
-                                          engine: engine, core: req.core) {
-                    runs.append(run)
-                    anyE1Closed = anyE1Closed || run.evaluation.e1Closed
-                }
+                jobs.append(CandidateJob(step: step, images: [img],
+                                         gateVerdict: nil))
             case "binarized":
-                // CUỐI CÙNG và chỉ khi chưa ứng viên nào khép E1.
-                guard !anyE1Closed, !multiPage, let first = pages.first,
-                      let img = ciVariant(first, kind: "binarized")
-                else { continue }
-                if let run = runCandidate(step: step, images: [img],
-                                          engine: engine, core: req.core) {
-                    runs.append(run)
-                    // Gói RESCUE (FL-317): gập như mọi case khác
-                    // — cổng cứu phía dưới là nơi tiêu thụ đầu
-                    // tiên của anyE1Closed sau vòng chuỗi, nên
-                    // cờ phải gồm cả ứng viên cuối này thì điều
-                    // kiện "chưa ứng viên nào khép E1" mới đúng
-                    // từng chữ.
-                    anyE1Closed = anyE1Closed || run.evaluation.e1Closed
-                }
+                // CUỐI CÙNG trong CandidateChain.steps — xét sau
+                // khi mọi ứng viên khác đã chạy (xem dưới).
+                binarizedStep = step
             default:
                 continue
+            }
+        }
+
+        let jobRuns = runCandidateJobs(jobs.count) { i in
+            let job = jobs[i]
+            guard var run = runCandidate(step: job.step,
+                                         images: job.images,
+                                         engine: engine,
+                                         core: req.core)
+            else { return nil }
+            if job.gateVerdict != nil { run.gateVerdict = job.gateVerdict }
+            return run
+        }
+        jobs.removeAll()
+        var anyE1Closed = false
+        for case let run? in jobRuns {
+            runs.append(run)
+            anyE1Closed = anyE1Closed || run.evaluation.e1Closed
+        }
+
+        if let step = binarizedStep {
+            // CUỐI CÙNG và chỉ khi chưa ứng viên nào khép E1.
+            if !anyE1Closed, !multiPage, let first = pages.first,
+               let img = ciVariant(first, kind: "binarized"),
+               let run = runCandidate(step: step, images: [img],
+                                      engine: engine, core: req.core) {
+                runs.append(run)
+                // Gói RESCUE (FL-317): gập như mọi ứng viên khác
+                // — cổng cứu phía dưới là nơi tiêu thụ đầu tiên
+                // của anyE1Closed sau vòng chuỗi, nên cờ phải gồm
+                // cả ứng viên cuối này thì điều kiện "chưa ứng
+                // viên nào khép E1" mới đúng từng chữ.
+                anyE1Closed = anyE1Closed || run.evaluation.e1Closed
             }
         }
 
@@ -1241,13 +1331,22 @@ enum ReceiptReader {
                 runs[i].image = tiny
             }
         }
+        // ENGINE-OPT-3: lưới độ sáng của ứng viên thua cũng thôi
+        // dùng từ đây — thả luôn.
+        for i in runs.indices where i != winnerIndex {
+            runs[i].grid = nil
+        }
 
         // QualityMap theo vị trí trên ảnh THẮNG + cổng chất
         // lượng lúc chụp (quyết định 3 tầng của Pha 2; chặn mặc
         // định TẮT trong QualityThresholds).
         var qualityMap: [QualityMapEntry] = []
         var qualityOutcome: QualityOutcome? = nil
-        if let grid = LuminanceGrid.fromImage(winner.image) {
+        // ENGINE-OPT-3: ứng viên một ảnh đã dựng lưới của CHÍNH
+        // ảnh này ở runCandidate (cùng hàm, cùng ảnh, cùng tham
+        // số) — dùng lại thay vì hạ mẫu lần hai. Đa trang không
+        // có lưới sẵn -> dựng như cũ trên ảnh đầu.
+        if let grid = winner.grid ?? LuminanceGrid.fromImage(winner.image) {
             let thresholds = QualityThresholds()
             qualityMap = winner.assembly.lines.map {
                 grid.qualityMapEntry(for: $0.box, thresholds: thresholds)
@@ -1414,12 +1513,14 @@ enum ReceiptReader {
         // Đa trang giữ []: hộp dòng thuộc hệ toạ độ ảnh đã ghép,
         // không thuộc ảnh đầu — không bịa bản đồ.
         var candidateQualityMap: [QualityMapEntry] = []
+        var candidateGrid: LuminanceGrid? = nil
         if images.count == 1, let firstImage = images.first,
            let grid = LuminanceGrid.fromImage(firstImage) {
             let thresholds = QualityThresholds()
             candidateQualityMap = assembly.lines.map {
                 grid.qualityMapEntry(for: $0.box, thresholds: thresholds)
             }
+            candidateGrid = grid
         }
         let evaluation = makeEvaluation(parsed: parsed,
                                         assembly: assembly,
@@ -1432,7 +1533,8 @@ enum ReceiptReader {
                             parsed: parsed, evaluation: evaluation,
                             scoreTotal: scored.total,
                             scoreComponents: scored.components,
-                            stitchStatus: stitchStatus)
+                            stitchStatus: stitchStatus,
+                            grid: candidateGrid)
     }
 
     // MARK: - Đường cứu dải ngang (FL-317, gói RESCUE)
