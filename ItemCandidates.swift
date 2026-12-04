@@ -138,6 +138,10 @@ enum ItemLineClassifier {
         try? NSRegularExpression(pattern: #"\$\s*\*?\s*(\d[\d,]*\.\d{2})"#)
     private static let weightUnitBRegex: NSRegularExpression? =
         try? NSRegularExpression(pattern: #"(\d[\d,]*\.\d{2})\s*/l"#)
+    /// Đơn giá theo cân bị mờ: "$0.99/b", "2.99/1b", "3.99/Ib".
+    private static let weightGarbledUnitRegex: NSRegularExpression? =
+        try? NSRegularExpression(
+            pattern: #"\d\.\d{2}\s*/\s*[lI1T]?b\b"#)
     private static let brokenARegex: NSRegularExpression? =
         try? NSRegularExpression(pattern: #"^(.*?)\s*\$\s*([\d\s]+)$"#)
     private static let formCRegex: NSRegularExpression? =
@@ -300,20 +304,32 @@ enum ItemLineClassifier {
     // MARK: Các dạng dòng phụ
 
     /// Gương weightLine của v3 (dạng "/lb"): (cân, đơn giá).
-    static func weightParse(_ text: String) -> (lb: Double, unit: Int?)? {
-        guard text.contains("/lb") || text.contains("/1b") else {
+    static func weightParse(_ text: String) -> (lb: Double?, unit: Int?)? {
+        // WEIGHT-GARBLED (tờ Pan-Asia 2026-12-04): chữ in mờ làm
+        // hỏng một phần dòng cân — "1.69 1b @ $0.99/b" (mất "l"
+        // của "/lb") và "1. I+ 1b @ $2.99/1b" (mất số cân). Dòng
+        // có "@" + đơn giá "/b" vẫn là dòng cân; số cân hỏng thì
+        // để nil (đơn giá vẫn giữ) — thay vì để đơn giá $2.99
+        // thành tiền một món ảo.
+        let garbledUnit = text.contains("@")
+            && !matches(weightGarbledUnitRegex, text).isEmpty
+        guard text.contains("/lb") || text.contains("/1b") || garbledUnit
+        else { return nil }
+        var lb: Double? = nil
+        if let wText = firstGroup(weightRegex, text),
+           let w = Double(wText), w.isFinite, w > 0, w <= 1_000_000 {
+            lb = w
+        } else if !garbledUnit {
             return nil
         }
-        guard let wText = firstGroup(weightRegex, text),
-              let w = Double(wText), w.isFinite, w > 0, w <= 1_000_000
-        else { return nil }
         var unit: Int? = nil
         if let u = firstGroup(weightUnitARegex, text) {
             unit = SafeMoney.parseCents(u)
         } else if let u = firstGroup(weightUnitBRegex, text) {
             unit = SafeMoney.parseCents(u)
         }
-        return (w, unit)
+        if lb == nil && unit == nil { return nil }
+        return (lb, unit)
     }
 
     /// Tên món của dòng tiền gãy — KHÔNG dựng lại số (gương
@@ -594,6 +610,19 @@ enum ItemCandidateFactory {
 
     static let linkWindow = 2
 
+    /// Dòng tên mang đuôi tiền gãy: "$" + chữ số nhưng không thành
+    /// token tiền ("$1.6,", "$2 7").
+    static func hasBrokenDollar(_ text: String) -> Bool {
+        text.range(of: #"\$\s*\d"#, options: .regularExpression) != nil
+    }
+
+    static func stripBrokenDollar(_ text: String) -> String {
+        guard let r = text.range(of: #"\s*\$\s*\d.*$"#,
+                                 options: .regularExpression)
+        else { return text }
+        return String(text[..<r.lowerBound])
+    }
+
     /// Lắp ứng viên món trong cửa sổ + nối dòng phụ. Trả món
     /// (gồm món treo CHƯA lấp — pha gán quyết định trình bày) và
     /// các liên kết kèm trạng thái.
@@ -799,6 +828,42 @@ enum ItemCandidateFactory {
             }
             let matches = cands.filter {
                 prod != nil && abs(prod! - $0.primaryCents!) <= 2
+            }
+            // WEIGHT-PRODUCT-RESCUE (tờ Pan-Asia 2026-12-04): không
+            // món nào khớp cân×đơn giá, và dòng kề ±1 là dòng tên có
+            // tiền gãy ("GREEN CABBAGE $1.6," — chữ mờ mất số cuối)
+            // → tích cân×đơn giá thành PHƯƠNG ÁN CỨU của dòng đó.
+            // Chỉ vào bể ở lượt cứu G2 và chỉ được nhận khi nó khép
+            // E1 đúng — không bao giờ tự ý thành tiền món.
+            if matches.isEmpty, let p = prod, p > 0 {
+                let adj = [lk.line + 1, lk.line - 1]
+                if let b = items.first(where: {
+                    $0.kind == "broken" && adj.contains($0.line)
+                }) {
+                    if !b.variantOptions.contains(p) {
+                        b.variantOptions.append(p)
+                    }
+                    b.weightLb = lk.weightLb
+                    b.weightUnitCents = lk.unitCents
+                    b.weightLinked = true
+                    links[li].state = "productRescue"
+                    continue
+                }
+                if let n = pending.first(where: { pn in
+                    adj.contains(pn.line) && itemAt(pn.line) == nil
+                        && Self.hasBrokenDollar(pn.name)
+                }) {
+                    let b = ItemCandidate(line: n.line,
+                        name: Self.stripBrokenDollar(n.name),
+                        kind: "broken")
+                    b.variantOptions = [p]
+                    b.weightLb = lk.weightLb
+                    b.weightUnitCents = lk.unitCents
+                    b.weightLinked = true
+                    items.append(b)
+                    links[li].state = "productRescue"
+                    continue
+                }
             }
             var tgt = nearest(matches, line: lk.line)
                 ?? nearest(cands, line: lk.line)
