@@ -120,7 +120,7 @@ targets:
         # vòng build TĂNG CURRENT_PROJECT_VERSION; cặp
         # info.properties ở dưới phải khớp từng chữ.
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "18"
+        CURRENT_PROJECT_VERSION: "19"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # V4-4 (D-V4-3 + DESIGN-V4 §8.2): đường đọc v3
         # (parse/parseSams/parseGeneric + engine đối chiếu
@@ -145,7 +145,7 @@ targets:
         # (màn Cài Đặt + dòng log mở app đều đọc từ bundle).
         # Phải khớp cặp settings ở trên: 1.1.0 / 18.
         CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "18"
+        CFBundleVersion: "19"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
