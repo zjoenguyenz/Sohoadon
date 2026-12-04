@@ -119,7 +119,7 @@ targets:
         # Info.plist sinh ra không mang theo. Từ nay mỗi
         # vòng build TĂNG CURRENT_PROJECT_VERSION; cặp
         # info.properties ở dưới phải khớp từng chữ.
-        MARKETING_VERSION: "1.1.1"
+        MARKETING_VERSION: "1.1.2"
         CURRENT_PROJECT_VERSION: "24"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # V4-4 (D-V4-3 + DESIGN-V4 §8.2): đường đọc v3
@@ -143,8 +143,8 @@ targets:
         # RESET-BUILD (2026-11-29): XcodeGen ghi cặp này vào
         # Info.plist sinh ra — đây là số máy THẬT SỰ hiện
         # (màn Cài Đặt + dòng log mở app đều đọc từ bundle).
-        # Phải khớp cặp settings ở trên: 1.1.1 / 24.
-        CFBundleShortVersionString: "1.1.1"
+        # Phải khớp cặp settings ở trên: 1.1.2 / 24.
+        CFBundleShortVersionString: "1.1.2"
         CFBundleVersion: "24"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
