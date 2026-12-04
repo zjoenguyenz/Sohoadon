@@ -181,6 +181,38 @@ enum LineAssembly {
         }
     }
 
+    /// PRICE-DUP (tờ Pan-Asia anh gửi 2026-12-04, hồ sơ chẩn đoán
+    /// 599A84A1): hai lượt đọc cùng đọc MỘT ô giá nhưng một bản
+    /// dính thêm cờ thuế/rác ("$3.99 FT" vs "$3.99", "$1.67 17" vs
+    /// "·1.67") — khung lệch bề ngang nên IoU < 0,5 và chữ không đủ
+    /// giống; bản cũ giữ cả hai, ráp thành hai dòng giá riêng và
+    /// cộng giá đó HAI lần (6 món trùng, dư $31.36). Trùng khi: khác
+    /// lượt đọc, CÙNG tập giá trị tiền (khác rỗng), cả hai chỉ là ô
+    /// giá (phần dư ngoài token tiền <= 4 ký tự chữ/số), và phần
+    /// giao chiếm >= 50% diện tích khung NHỎ hơn.
+    static func isCrossPassPriceDuplicate(_ a: Fragment,
+                                          _ b: Fragment) -> Bool {
+        guard a.passID != b.passID else { return false }
+        let ma = moneyValues(a.text), mb = moneyValues(b.text)
+        guard !ma.isEmpty, ma == mb,
+              priceOnlyResidue(a.text) <= 4,
+              priceOnlyResidue(b.text) <= 4 else { return false }
+        let iw = max(0.0, min(a.box.maxX, b.box.maxX) - max(a.box.minX, b.box.minX))
+        let ih = max(0.0, min(a.box.maxY, b.box.maxY) - max(a.box.minY, b.box.minY))
+        let minArea = min(a.box.width * a.box.height, b.box.width * b.box.height)
+        guard minArea > 0 else { return false }
+        return Double(iw * ih / minArea) >= 0.5
+    }
+
+    /// Số ký tự chữ/số còn lại sau khi bỏ mọi token tiền.
+    private static func priceOnlyResidue(_ text: String) -> Int {
+        var rest = text
+        for t in SafeMoney.tokens(in: text) {
+            if let r = rest.range(of: t.token) { rest.removeSubrange(r) }
+        }
+        return rest.filter { $0.isLetter || $0.isNumber }.count
+    }
+
     static func dedupe(_ fragments: [Fragment])
         -> (kept: [Fragment], dropped: [DiagDroppedFragment]) {
         // Thứ tự: tâm dọc giảm dần, x tăng dần, id tăng dần.
@@ -195,11 +227,14 @@ enum LineAssembly {
             var handled = false
             for ki in kept.indices {
                 let k = kept[ki]
-                if iou(f.box, k.box) < AssemblyPolicy.dedupeIoU { continue }
+                let priceDup = isCrossPassPriceDuplicate(f, k)
+                if !priceDup && iou(f.box, k.box) < AssemblyPolicy.dedupeIoU {
+                    continue
+                }
                 let mf = moneyValues(f.text), mk = moneyValues(k.text)
                 let contested = !mf.isEmpty && !mk.isEmpty
                     && mf.isDisjoint(with: mk)
-                if !contested
+                if !priceDup && !contested
                     && TextSimilarity.ratio(f.text, k.text)
                         < AssemblyPolicy.dedupeSimilarity
                     && !TextSimilarity.containsEither(f.text, k.text) {
@@ -209,7 +244,9 @@ enum LineAssembly {
                 let loser = f.confidence > k.confidence ? k : f
                 mergeAlternates(winner: &winner, loser: loser)
                 let reason: String
-                if contested {
+                if priceDup {
+                    reason = "price-duplicate"
+                } else if contested {
                     winner.contestedFrom.append(loser.text)
                     reason = "contested-variant"
                 } else if TextSimilarity.containsEither(f.text, k.text)
