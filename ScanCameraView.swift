@@ -862,7 +862,9 @@ final class ReceiptCameraController: NSObject, ObservableObject,
             DiagLog.log(.app, String(
                 format: "CAMERA: blur=%.4f/%.4f drift=%.4f steady=%.1fs ready=%.1fs focus=%@",
                 blurMeasured, blurThreshold, driftValue, steadySeconds,
-                stableSeconds, focusSettled ? "yên" : "đang nét"))
+                stableSeconds,
+                (focusSettled || device?.isAdjustingFocus == false)
+                    ? "yên" : "đang nét"))
         }
         DispatchQueue.main.async { [weak self] in
             self?.updateTracking(quad: deviceCorners,
@@ -907,7 +909,14 @@ final class ReceiptCameraController: NSObject, ObservableObject,
                   ? "Giữ yên… đủ nét là app tự chụp."
                   : "Đã thấy hoá đơn — giữ yên máy, đủ nét app tự chụp.")
         updateFocusPoint(for: quad)
-        if stableSeconds >= 0.9, focusSettled, !isCaptureBusy {
+        // CAM-FOCUS (video anh 15:54, bản 21: khung xanh + "Giữ
+        // yên…" suốt ~5 giây mà không chụp): cờ focusSettled chỉ
+        // đổi qua KVO KHÔNG .initial — máy nét xong TRƯỚC khi
+        // đăng ký (hoặc không săn nét lại sau đó) thì cờ kẹt
+        // false mãi và tự chụp không bao giờ bắn. Hỏi thẳng
+        // trạng thái hiện tại của thiết bị làm nguồn chính.
+        let focusReady = focusSettled || device?.isAdjustingFocus == false
+        if stableSeconds >= 0.9, focusReady, !isCaptureBusy {
             capturePhoto()
         }
     }
