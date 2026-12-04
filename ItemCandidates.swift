@@ -678,9 +678,39 @@ enum ItemCandidateFactory {
                                       unitCents: c.unitCents,
                                       fromItemLine: nil))
             case .weight:
-                links.append(ItemLink(kind: "weight", line: i,
-                                      unitCents: c.weightUnitCents,
-                                      weightLb: c.weightLb))
+                // WEIGHT-AMOUNT (tờ Pan-Asia 2026-12-04, hồ sơ
+                // 599A84A1): có tiệm in TIỀN DÒNG ngay trên dòng
+                // cân ("0.85 lb @ $3.99/lb   $3.39 FT"), tên món ở
+                // dòng kề và dòng tên KHÔNG mang tiền. Bản cũ coi
+                // dòng cân thuần là dòng phụ → tiền dòng bị bỏ (sót
+                // $3.41 + $3.39). Dòng cân mang >= 2 token mà token
+                // CUỐI khác đơn giá là tiền dòng; thành mảnh giá
+                // (lấy tên dòng chờ gần nhất như mọi mảnh giá) —
+                // TRỪ KHI dòng kề ±1 đã mang đúng số tiền đó (bố
+                // cục tên+tiền cùng dòng: không cộng hai lần).
+                if c.tokens.count >= 2,
+                   let carried = c.tokens.last?.cents, carried > 0,
+                   carried != c.weightUnitCents,
+                   !([i - 1, i + 1].contains { j in
+                       classified.indices.contains(j)
+                           && classified[j].primaryCents == carried
+                   }) {
+                    let it = ItemCandidate(line: i, name: "",
+                                           kind: "fragment")
+                    it.amountOptions = [carried]
+                    it.primaryCents = carried
+                    it.primaryTokenText = c.tokens.last?.text ?? ""
+                    it.unitPriceCents = c.weightUnitCents
+                    it.weightLb = c.weightLb
+                    it.weightUnitCents = c.weightUnitCents
+                    it.weightLinked = true
+                    it.taxFlag = nil
+                    items.append(it)
+                } else {
+                    links.append(ItemLink(kind: "weight", line: i,
+                                          unitCents: c.weightUnitCents,
+                                          weightLb: c.weightLb))
+                }
             case .skip, .excluded:
                 break
             }
