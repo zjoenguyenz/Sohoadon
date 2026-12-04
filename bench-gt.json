@@ -594,6 +594,22 @@
     "mcdonald"
    ]
   },
+  "WR-panasia-1.jpg": {
+   "card": "2586",
+   "date": "2026-08-12",
+   "lines": 17,
+   "seed": false,
+   "sold": 17,
+   "subtotal": 8283,
+   "taxes": [
+    333
+   ],
+   "total": 8616,
+   "vendorAliases": [
+    "pan-asia",
+    "pan asia"
+   ]
+  },
   "WR-shell-1.jpg": {
    "card": null,
    "date": "2006-06-21",
@@ -684,5 +700,5 @@
   }
  },
  "gtVersion": "bench-gt-2026-11-15-g5",
- "note": "Bang su that DONG BANG cho 43 anh BenchImages. Nguon: core-v4-design/gt.json (34 ca), bench-prep/lr-freeze/answers-lr.json (ngay L-R; L-R10 = cung to Mau 003 nen khong co muc rieng, ngay 2025-03-03 theo GT-HD-003), web-receipts/FREEZE-WR.md (10 ca WR, Leader doc tay 2026-11-13). SYN ke thua GT to goc. Sua bang nay = patch lon rieng (dac ta Gate D muc 10)."
+ "note": "Bang su that DONG BANG cho 44 anh BenchImages. Nguon: core-v4-design/gt.json (34 ca), bench-prep/lr-freeze/answers-lr.json (ngay L-R; L-R10 = cung to Mau 003 nen khong co muc rieng, ngay 2025-03-03 theo GT-HD-003), web-receipts/FREEZE-WR.md (10 ca WR, Leader doc tay 2026-11-13). SYN ke thua GT to goc. Sua bang nay = patch lon rieng (dac ta Gate D muc 10). | 2026-12-04: them WR-panasia-1 (to Pan-Asia Supermarket Tulsa cua anh, anh dong y dua vao corpus): dong can 'W lb @ \\$U/lb' in TRUOC ten mon, tien nam tren dong ten mon; Claude doc tay tu anh."
 }
