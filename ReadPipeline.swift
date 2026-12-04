@@ -856,10 +856,13 @@ enum ReceiptReader {
     /// ENGINE-OPT-2: số lượt OCR ứng viên chạy cùng lúc trong
     /// MỘT lần đọc. Mỗi ứng viên là một ảnh độc lập (engine
     /// không trạng thái, parse thuần) nên kết quả và THỨ TỰ
-    /// ứng viên giữ nguyên — chỉ đổi thời gian. Trần 2 để đỉnh
-    /// bộ nhớ Vision không nhân lên quá mức (bề mặt jetsam,
-    /// N3-FIX). 1 = tuần tự như bản cũ (vỏ đo bật để đo A/B).
-    static var candidateConcurrency = 2
+    /// ứng viên giữ nguyên — chỉ đổi thời gian.
+    /// MẶC ĐỊNH 1 (tuần tự, y hệt bản cũ): harness macOS CI run
+    /// #75 (tuần tự) vs #76 (x2) cho cổng 430 lượt đọc 54m37s
+    /// vs 57m39s — KHÔNG nhanh hơn trên runner. Chỉ nâng lên 2
+    /// khi bench trên iPhone (công tắc trong BenchView) đo được
+    /// lợi thật; trần 2 vì đỉnh bộ nhớ Vision (N3-FIX, jetsam).
+    static var candidateConcurrency = 1
 
     // CI-FIX-6: CIDocumentEnhancer (lọc ML của CoreImage) là
     // nghi phạm H1 của crash run #44 và lợi ích của nó chưa

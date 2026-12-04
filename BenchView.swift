@@ -26,6 +26,10 @@ struct BenchView: View {
     // không bao giờ chạy — mọi hồ sơ bench mặc định, kể cả
     // readerConfigHash, đều lệch khỏi đường giao.
     @State private var top3On: Bool = true
+    // ENGINE-OPT-2: đo A/B OCR ứng viên song song (2 luồng)
+    // so với tuần tự (mặc định app = tuần tự cho tới khi số đo
+    // trên máy chứng minh có lợi).
+    @State private var parallelCandidatesOn: Bool = false
     @State private var langMode: Int = 0
     // Gate D (G5): trạng thái tự kiểm một chạm — tiến trình
     // thật nằm trong BenchSelfCheck (ghi xuống đĩa từng bước),
@@ -162,6 +166,12 @@ struct BenchView: View {
                         }
                     Toggle("topCandidates(3) (tắt = top-1 như bản cũ)",
                            isOn: $top3On)
+                    Toggle("OCR ứng viên song song x2 (đo A/B)",
+                           isOn: $parallelCandidatesOn)
+                        .onChange(of: parallelCandidatesOn) { _, newValue in
+                            ReceiptReader.candidateConcurrency =
+                                newValue ? 2 : 1
+                        }
                     Picker("Ngôn ngữ engine", selection: $langMode) {
                         Text("Hiện tại: vi-VT + en-US").tag(0)
                         Text("Bản cũ: vi-VN + en-US").tag(1)
