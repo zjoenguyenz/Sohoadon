@@ -915,7 +915,12 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         // đăng ký (hoặc không săn nét lại sau đó) thì cờ kẹt
         // false mãi và tự chụp không bao giờ bắn. Hỏi thẳng
         // trạng thái hiện tại của thiết bị làm nguồn chính.
+        // Log thật của anh (bản 21, 2026-12-04 22:05): blur 0,05–0,07
+        // (ngưỡng 0,008), giữ yên tới 3,8 s mà MỌI dòng đều ghi
+        // "đang nét". Lớp an toàn: đủ nét + giữ yên liên tục >= 2 s
+        // thì không chờ cờ nét nữa.
         let focusReady = focusSettled || device?.isAdjustingFocus == false
+            || stableSeconds >= 2.0
         if stableSeconds >= 0.9, focusReady, !isCaptureBusy {
             capturePhoto()
         }
