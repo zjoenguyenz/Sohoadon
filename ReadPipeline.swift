@@ -871,7 +871,7 @@ enum ReceiptReader {
     /// đã biết: mất alternates thu hoạch từ lượt thua, và một
     /// ứng viên phái sinh điểm cao hơn (E3/integrity) không còn
     /// cơ hội thắng. false = đường đầy đủ như cũ.
-    static var acceptClosedOriginalEarly = true // TẠM: chỉ để harness CI đo — commit sau trả về false
+    static var acceptClosedOriginalEarly = false
 
     // CI-FIX-6: CIDocumentEnhancer (lọc ML của CoreImage) là
     // nghi phạm H1 của crash run #44 và lợi ích của nó chưa
