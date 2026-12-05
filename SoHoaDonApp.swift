@@ -7,6 +7,11 @@ import SwiftData
 /// deployment target iOS 17.0, KHÔNG CloudKit, KHÔNG entitlements.
 @main
 struct SoHoaDonApp: App {
+    init() {
+        // L10N: chữ giao diện đi theo ngôn ngữ chọn trong app.
+        L10n.installBundleRouting()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
