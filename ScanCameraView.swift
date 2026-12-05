@@ -137,7 +137,7 @@ struct ScanCameraView: View {
                             in: RoundedRectangle(cornerRadius: 14))
             }
 
-            Text(controller.statusText)
+            Text(L(controller.statusText))
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
@@ -168,7 +168,7 @@ struct ScanCameraView: View {
             } else {
                 HStack {
                     Text(controller.pageCount > 0
-                         ? "Đã chụp \(controller.pageCount) trang"
+                         ? LF("Đã chụp %ld trang", controller.pageCount)
                          : " ")
                         .font(.callout)
                         .foregroundStyle(.white)
@@ -214,7 +214,7 @@ struct ScanCameraView: View {
             Image(systemName: "camera.slash.fill")
                 .font(.system(size: 44))
                 .foregroundStyle(.white)
-            Text(message)
+            Text(L(message))
                 .font(.callout)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
@@ -1014,7 +1014,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
             self.pageCount = self.pages.count
             self.phase = .paused
             self.setAnalysisPaused(true)
-            self.setStatus("Đã chụp \(self.pages.count) trang.")
+            self.setStatus(LF("Đã chụp %ld trang.", self.pages.count))
             self.runSmudgeCheck(for: image,
                                 pageSerial: self.nextPageSerial)
         }

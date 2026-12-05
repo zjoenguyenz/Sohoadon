@@ -51,7 +51,7 @@ struct OnboardingView: View {
             }
             .padding(24)
             .background(DSBackground())
-            .navigationTitle("Bước \(step)/3")
+            .navigationTitle(LF("Bước %ld/3", step))
             .navigationBarTitleDisplayMode(.inline)
         }
         .sheet(isPresented: $showCardForm) {
@@ -95,7 +95,7 @@ struct OnboardingView: View {
                 Text("Thẻ này đúng chưa?").font(.callout).foregroundStyle(.secondary)
                 ForEach(activeCards) { card in
                     HStack {
-                        Text(card.brand.isEmpty ? "Thẻ" : card.brand)
+                        Text(card.brand.isEmpty ? L("Thẻ") : card.brand)
                         Spacer()
                         ClassificationBadge(kind: card.kind, cardLast4: card.last4)
                     }

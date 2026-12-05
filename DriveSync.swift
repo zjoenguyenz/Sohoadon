@@ -310,7 +310,7 @@ enum DriveAuth {
             DiagLog.log(.drive,
                         "đăng nhập bị chặn: chưa cấu hình OAuth client ID (PLACEHOLDER)")
             DriveSettings.recordFailure(
-                "Bản này chưa điền OAuth client ID — điền client ID thật trước khi test Drive (xem DriveConfig trong DriveSync.swift).")
+                L("Bản này chưa điền OAuth client ID — điền client ID thật trước khi test Drive (xem DriveConfig trong DriveSync.swift)."))
             completion(false)
             return
         }
@@ -415,14 +415,14 @@ enum DriveAuth {
                 // trong log (kiểm duyệt vòng 1 ghế A,
                 // MINOR-7).
                 DriveSettings.recordFailure(
-                    "Đăng nhập Google thất bại ở bước đổi mã — anh thử đăng nhập lại giúp.")
+                    L("Đăng nhập Google thất bại ở bước đổi mã — anh thử đăng nhập lại giúp."))
                 completion(false)
             case .success(let token):
                 guard let refresh = token.refreshToken else {
                     DiagLog.log(.drive,
                                 "đăng nhập THẤT BẠI — Google không cấp refresh token")
                     DriveSettings.recordFailure(
-                        "Google không cấp quyền đồng bộ lâu dài cho lần đăng nhập này — anh thử đăng nhập lại giúp.")
+                        L("Google không cấp quyền đồng bộ lâu dài cho lần đăng nhập này — anh thử đăng nhập lại giúp."))
                     completion(false)
                     return
                 }
@@ -1120,8 +1120,8 @@ enum DriveEngine {
                 }
                 guard let token else {
                     DriveSettings.recordFailure(sessionExpired
-                        ? "Phiên đăng nhập Google đã hết hạn — anh đăng nhập lại trong Thẻ & Cài Đặt giúp."
-                        : "Chưa gọi được Google Drive (mạng?) — app sẽ tự thử lại ở lượt sau.")
+                        ? L("Phiên đăng nhập Google đã hết hạn — anh đăng nhập lại trong Thẻ & Cài Đặt giúp.")
+                        : L("Chưa gọi được Google Drive (mạng?) — app sẽ tự thử lại ở lượt sau."))
                     completion()
                     return
                 }
@@ -1166,7 +1166,7 @@ enum DriveEngine {
                          cachedID: DriveSettings.rootFolderID) { rootID in
             guard let rootID else {
                 DriveSettings.recordFailure(
-                    "Không mở được thư mục GL-Keeper trên Drive — app sẽ tự thử lại ở lượt sau.")
+                    L("Không mở được thư mục GL-Keeper trên Drive — app sẽ tự thử lại ở lượt sau."))
                 completion(false)
                 return
             }
@@ -1177,7 +1177,7 @@ enum DriveEngine {
                              cachedID: DriveSettings.receiptsFolderID) { receiptsID in
                 guard let receiptsID else {
                     DriveSettings.recordFailure(
-                        "Không mở được thư mục receipts trên Drive — app sẽ tự thử lại ở lượt sau.")
+                        L("Không mở được thư mục receipts trên Drive — app sẽ tự thử lại ở lượt sau."))
                     completion(false)
                     return
                 }
@@ -1188,7 +1188,7 @@ enum DriveEngine {
                                  cachedID: DriveSettings.deletedFolderID) { deletedID in
                     guard let deletedID else {
                         DriveSettings.recordFailure(
-                            "Không mở được thư mục _deleted trên Drive — app sẽ tự thử lại ở lượt sau.")
+                            L("Không mở được thư mục _deleted trên Drive — app sẽ tự thử lại ở lượt sau."))
                         completion(false)
                         return
                     }
@@ -1273,7 +1273,7 @@ enum DriveEngine {
                     DiagLog.log(.drive,
                                 "liệt kê thư mục gốc THẤT BẠI — \(error.domain) code=\(error.code)")
                     DriveSettings.recordFailure(
-                        "Chưa đọc được thư mục GL-Keeper trên Drive — app sẽ tự thử lại ở lượt sau.")
+                        L("Chưa đọc được thư mục GL-Keeper trên Drive — app sẽ tự thử lại ở lượt sau."))
                     completion(false)
                     return
                 case .success(let children):
@@ -1309,7 +1309,7 @@ enum DriveEngine {
                                     DiagLog.log(.drive,
                                                 "tải manifest trên Drive THẤT BẠI — \(error.domain) code=\(error.code)")
                                     DriveSettings.recordFailure(
-                                        "Chưa tải được manifest trên Drive — app sẽ tự thử lại ở lượt sau.")
+                                        L("Chưa tải được manifest trên Drive — app sẽ tự thử lại ở lượt sau."))
                                     completion(false)
                                     return
                                 case .success(let data):
@@ -1367,7 +1367,7 @@ enum DriveEngine {
                     DiagLog.log(.drive,
                                 "liệt kê thư mục receipts THẤT BẠI — \(error.domain) code=\(error.code)")
                     DriveSettings.recordFailure(
-                        "Chưa đọc được thư mục receipts trên Drive — app sẽ tự thử lại ở lượt sau.")
+                        L("Chưa đọc được thư mục receipts trên Drive — app sẽ tự thử lại ở lượt sau."))
                     completion(false)
                 case .success(let children):
                     for child in children
@@ -1402,7 +1402,7 @@ enum DriveEngine {
                     DiagLog.log(.drive,
                                 "liệt kê thư mục _deleted THẤT BẠI — \(error.domain) code=\(error.code)")
                     DriveSettings.recordFailure(
-                        "Chưa đọc được thư mục _deleted trên Drive — app sẽ tự thử lại ở lượt sau.")
+                        L("Chưa đọc được thư mục _deleted trên Drive — app sẽ tự thử lại ở lượt sau."))
                     ctx.passAborted = true
                     completion(false)
                 case .success(let children):
@@ -2199,7 +2199,7 @@ enum DriveEngine {
                         DiagLog.log(.drive,
                                     "ghi manifest THẤT BẠI — \(error.domain) code=\(error.code)")
                         DriveSettings.recordFailure(
-                            "Đồng bộ dở dang: chưa ghi được manifest lên Drive — app sẽ tự thử lại ở lượt sau.")
+                            L("Đồng bộ dở dang: chưa ghi được manifest lên Drive — app sẽ tự thử lại ở lượt sau."))
                     case .success:
                         manifestWritten()
                         return
@@ -2217,7 +2217,7 @@ enum DriveEngine {
                         DiagLog.log(.drive,
                                     "tạo manifest THẤT BẠI — \(error.domain) code=\(error.code)")
                         DriveSettings.recordFailure(
-                            "Đồng bộ dở dang: chưa ghi được manifest lên Drive — app sẽ tự thử lại ở lượt sau.")
+                            L("Đồng bộ dở dang: chưa ghi được manifest lên Drive — app sẽ tự thử lại ở lượt sau."))
                     case .success(let created):
                         ctx.manifestFileID = created.id
                         manifestWritten()
@@ -2230,23 +2230,23 @@ enum DriveEngine {
     }
 
     private static func finish(ctx: DrivePassContext) {
-        var parts = ["\(ctx.snapshots.count) hoá đơn"]
+        var parts = [LF("%ld hoá đơn", ctx.snapshots.count)]
         if ctx.uploadedFiles > 0 {
-            parts.append("tải lên \(ctx.uploadedFiles) file")
+            parts.append(LF("tải lên %ld file", ctx.uploadedFiles))
         }
         if ctx.movedToDeleted > 0 {
-            parts.append("\(ctx.movedToDeleted) tờ vào _deleted")
+            parts.append(LF("%ld tờ vào _deleted", ctx.movedToDeleted))
         }
         if ctx.conflictCopies > 0 {
-            parts.append("giữ \(ctx.conflictCopies) bản xung đột")
+            parts.append(LF("giữ %ld bản xung đột", ctx.conflictCopies))
         }
         var error: String? = nil
         if ctx.failedReceipts > 0 {
-            error = "\(ctx.failedReceipts) tờ đồng bộ lỗi ở lượt này — app sẽ tự đồng bộ lại ở lượt sau."
+            error = LF("%ld tờ đồng bộ lỗi ở lượt này — app sẽ tự đồng bộ lại ở lượt sau.", ctx.failedReceipts)
         } else if ctx.failedDeletes > 0 {
-            error = "\(ctx.failedDeletes) tờ chưa chuyển được sang _deleted ở lượt này — app sẽ tự thử lại ở lượt sau."
+            error = LF("%ld tờ chưa chuyển được sang _deleted ở lượt này — app sẽ tự thử lại ở lượt sau.", ctx.failedDeletes)
         } else if ctx.missingOriginals > 0 {
-            error = "Thiếu \(ctx.missingOriginals) ảnh gốc trên máy nên bản Drive chưa đủ bằng chứng — ảnh gốc của các tờ đó đã mất trong kho máy."
+            error = LF("Thiếu %ld ảnh gốc trên máy nên bản Drive chưa đủ bằng chứng — ảnh gốc của các tờ đó đã mất trong kho máy.", ctx.missingOriginals)
         }
         let summary = parts.joined(separator: " · ")
         DiagLog.log(.drive, "lượt đồng bộ kết thúc: \(summary)")

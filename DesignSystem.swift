@@ -170,7 +170,7 @@ struct StatusChip: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 9, weight: .bold))
             }
-            Text(text)
+            Text(L(text))
                 .font(.caption2.weight(.bold))
                 .tracking(0.3)
         }

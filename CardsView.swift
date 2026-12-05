@@ -13,6 +13,7 @@ struct CardsView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("faceIDLockEnabled") private var lockEnabled = true
     @AppStorage(ScanView.customCameraKey) private var useCustomCamera = false
+    @AppStorage(L10n.storageKey) private var appLanguage = AppLanguage.vi.rawValue
 
     @State private var formTarget: CardFormTarget? = nil
     @State private var pendingKindChange: PendingKindChange? = nil
@@ -124,6 +125,18 @@ struct CardsView: View {
                 }
 
                 Section("Cài Đặt") {
+                    // L10N: ngôn ngữ giao diện. Tên hai ngôn ngữ cố ý
+                    // không dịch để luôn nhận ra được.
+                    Picker(selection: $appLanguage) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(verbatim: lang.displayName).tag(lang.rawValue)
+                        }
+                    } label: {
+                        Label("Ngôn ngữ / Language", systemImage: "globe")
+                    }
+                    Text("Hoá đơn đã lưu tự hiện theo ngôn ngữ đã chọn. File xuất cho kế toán (ZIP, CSV, PDF) luôn bằng tiếng Anh.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Toggle(isOn: $lockEnabled) {
                         Label("Khoá bằng Face ID", systemImage: "faceid")
                     }
@@ -136,15 +149,15 @@ struct CardsView: View {
                     Text("Tắt (mặc định): dùng máy quét tài liệu của Apple — tự tìm tờ giấy và tự chụp. Bật: dùng camera riêng của app (đang thử nghiệm).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    LabeledContent("Nơi lưu ảnh gốc", value: "Trong app (Files → Sổ Hóa Đơn)")
-                    LabeledContent("Đọc hoá đơn", value: "Ngay trên máy, không gửi ra ngoài")
+                    LabeledContent("Nơi lưu ảnh gốc", value: L("Trong app (Files → Sổ Hóa Đơn)"))
+                    LabeledContent("Đọc hoá đơn", value: L("Ngay trên máy, không gửi ra ngoài"))
                     LabeledContent("Phiên bản", value: appVersionText)
                     // P2-0/B-7: LIỆT KÊ file ảnh chưa thuộc
                     // hoá đơn nào (mồ côi) — chỉ để anh biết,
                     // app KHÔNG tự xoá (file của bản nháp
                     // đang chờ cũng có thể nằm trong số này).
                     LabeledContent("File ảnh chưa gắn hoá đơn",
-                                   value: "\(orphanFiles.count) file · \(ByteCountFormatter.string(fromByteCount: Int64(orphanFiles.bytes), countStyle: .file))")
+                                   value: LF("%ld file · %@", orphanFiles.count, ByteCountFormatter.string(fromByteCount: Int64(orphanFiles.bytes), countStyle: .file)))
                     Text("Chỉ liệt kê để anh biết — app không tự xoá. Sau gói này, huỷ ở màn Kiểm Lại và lượt đọc rỗng đã tự xoá file của chúng; số còn lại là di sản các bản trước.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -349,7 +362,7 @@ struct CardsView: View {
                 Text("Việc xoá DỪNG GIỮA CHỪNG nên sổ có thể còn một phần dữ liệu. Anh đừng quét thêm hoá đơn mới; xuất log chẩn đoán gửi đội kỹ thuật giúp.")
             }
             .confirmationDialog(
-                "Đổi loại thẻ •• \(pendingKindChange?.last4 ?? "")?",
+                LF("Đổi loại thẻ •• %@?", pendingKindChange?.last4 ?? ""),
                 isPresented: Binding(
                     get: { pendingKindChange != nil },
                     set: { if !$0 { pendingKindChange = nil } }
@@ -372,7 +385,7 @@ struct CardsView: View {
                 // tờ anh đã duyệt / đã tự quyết thì không
                 // một lần xếp lại nào được ghi đè.
                 if let pending = pendingKindChange {
-                    Text("Xếp lại sẽ chạm \(pending.affectedCount) tờ đang chờ duyệt do thẻ này phân loại. \(pending.untouchedCount) tờ khác của thẻ này (đã duyệt hoặc anh đã tự quyết) giữ nguyên.")
+                    Text(LF("Xếp lại sẽ chạm %ld tờ đang chờ duyệt do thẻ này phân loại. %ld tờ khác của thẻ này (đã duyệt hoặc anh đã tự quyết) giữ nguyên.", pending.affectedCount, pending.untouchedCount))
                 } else {
                     Text("Hoá đơn cũ của thẻ này giữ nguyên phân loại đã lưu, trừ khi anh chọn xếp lại.")
                 }
@@ -404,7 +417,7 @@ struct CardsView: View {
                 .padding(.leading, 10)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(card.brand.isEmpty ? "Thẻ" : card.brand)
+                Text(card.brand.isEmpty ? L("Thẻ") : card.brand)
                     .font(.body.weight(.semibold))
                 HStack(spacing: 6) {
                     StatusChip(text: card.kind.label, color: card.kind.color)
@@ -550,21 +563,21 @@ struct CardsView: View {
     private var driveStatusText: String {
         _ = driveStateTick
         guard DriveAuth.isSignedIn else {
-            return "Chưa đăng nhập"
+            return L("Chưa đăng nhập")
         }
         if DriveSettings.lastError != nil {
-            return "Đã đăng nhập · lượt gần nhất có lỗi (xem dưới)"
+            return L("Đã đăng nhập · lượt gần nhất có lỗi (xem dưới)")
         }
         if let email = DriveSettings.accountEmail {
-            return "Đã đăng nhập · \(email)"
+            return LF("Đã đăng nhập · %@", email)
         }
-        return "Đã đăng nhập"
+        return L("Đã đăng nhập")
     }
 
     private var driveLastRunText: String {
         _ = driveStateTick
         guard let date = DriveSettings.lastRunAt else {
-            return "Chưa đồng bộ lần nào"
+            return L("Chưa đồng bộ lần nào")
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "vi_VN")
@@ -581,18 +594,18 @@ struct CardsView: View {
     private var integrityStatusText: String {
         _ = integrityStateTick
         guard let summary = IntegritySettings.lastSummary else {
-            return "Chưa kiểm kê"
+            return L("Chưa kiểm kê")
         }
         if summary.missingCount == 0 {
-            return "đủ \(summary.presentCount)/\(summary.referencedCount)"
+            return LF("đủ %ld/%ld", summary.presentCount, summary.referencedCount)
         }
-        return "thiếu \(summary.missingCount) · đã tự khôi phục \(summary.restoredCount)"
+        return LF("thiếu %ld · đã tự khôi phục %ld", summary.missingCount, summary.restoredCount)
     }
 
     private var integrityLastCheckText: String {
         _ = integrityStateTick
         guard let date = IntegritySettings.lastCheckAt else {
-            return "Chưa kiểm kê"
+            return L("Chưa kiểm kê")
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "vi_VN")
@@ -822,7 +835,7 @@ struct CardFormView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .navigationTitle(isEditing ? "Sửa Thẻ" : "Thêm Thẻ")
+            .navigationTitle(isEditing ? L("Sửa Thẻ") : L("Thêm Thẻ"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -835,11 +848,11 @@ struct CardFormView: View {
     private func submit() {
         let digits = last4Text.filter { $0.isNumber }
         guard digits.count == 4 else {
-            errorText = "Anh nhập đúng 4 số cuối của thẻ giúp em."
+            errorText = L("Anh nhập đúng 4 số cuối của thẻ giúp em.")
             return
         }
         if !isEditing, existingTails.contains(where: { $0.last4 == digits && !$0.archived }) {
-            errorText = "Đuôi \(digits) đã có trong danh sách thẻ đang dùng."
+            errorText = LF("Đuôi %@ đã có trong danh sách thẻ đang dùng.", digits)
             return
         }
         // P2-0 mục 17 (§2.2(7)): đuôi đã có ở mục NGƯNG
@@ -847,7 +860,7 @@ struct CardFormView: View {
         // lại thẻ cũ. Bản cũ cho qua và sinh hai CardTail
         // cùng đuôi.
         if !isEditing, existingTails.contains(where: { $0.last4 == digits && $0.archived }) {
-            errorText = "Đuôi \(digits) đã có ở mục thẻ đã ngưng dùng — anh dùng lại thẻ đó (nút Dùng lại) thay vì thêm trùng."
+            errorText = LF("Đuôi %@ đã có ở mục thẻ đã ngưng dùng — anh dùng lại thẻ đó (nút Dùng lại) thay vì thêm trùng.", digits)
             return
         }
         let data = CardFormData(
@@ -872,7 +885,7 @@ private struct DiagnosticsLogView: View {
     var body: some View {
         ScrollView {
             Text(text.isEmpty
-                 ? "Log đang trống — chưa có sự kiện nào được ghi."
+                 ? L("Log đang trống — chưa có sự kiện nào được ghi.")
                  : text)
                 .font(.system(.caption2, design: .monospaced))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -905,7 +918,7 @@ struct TaxAreaListView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(portion.displayName)
-                            Text("Đầy đủ \(TaxLanding.formatPct(portion.fullPct))% · Thực phẩm \(TaxLanding.formatPct(portion.groceryPct))%")
+                            Text(LF("Đầy đủ %@%% · Thực phẩm %@%%", TaxLanding.formatPct(portion.fullPct), TaxLanding.formatPct(portion.groceryPct)))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -1052,15 +1065,15 @@ struct RetentionHorizonView: View {
                 }
                 ForEach(rows, id: \.receipt.id) { row in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.receipt.vendor.isEmpty ? "(Chưa rõ tiệm)" : row.receipt.vendor)
+                        Text(row.receipt.vendor.isEmpty ? L("(Chưa rõ tiệm)") : row.receipt.vendor)
                             .font(.body.weight(.semibold))
-                        Text("Năm thuế \(String(row.receipt.taxYear)) · hạn 31/12/\(String(RetentionPolicy.year(of: row.until)))")
+                        Text(LF("Năm thuế %@ · hạn 31/12/%@", String(row.receipt.taxYear), String(RetentionPolicy.year(of: row.until))))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             } footer: {
-                Text("\(rows.count) tờ. Chỉ xem — app không tự xoá. Hạn = 31/12 năm thuế + \(RetentionPolicy.years).")
+                Text(LF("%ld tờ. Chỉ xem — app không tự xoá. Hạn = 31/12 năm thuế + %ld.", rows.count, RetentionPolicy.years))
             }
         }
         .navigationTitle("Hạn lưu giữ")

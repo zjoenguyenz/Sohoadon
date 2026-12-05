@@ -15,6 +15,16 @@ enum Classification: String, CaseIterable {
 
     var label: String {
         switch self {
+        case .personal: return L("CÁ NHÂN")
+        case .business: return L("BUSINESS")
+        case .unknown:  return L("CHƯA RÕ")
+        }
+    }
+
+    /// Nhãn tiếng Việt CỐ ĐỊNH — dùng khi ghi vào dữ liệu lưu (lý do
+    /// phân loại); không đi theo ngôn ngữ giao diện.
+    var storedLabel: String {
+        switch self {
         case .personal: return "CÁ NHÂN"
         case .business: return "BUSINESS"
         case .unknown:  return "CHƯA RÕ"
@@ -440,10 +450,43 @@ func suggestClassification(cardLast4: String?, cardBrand: String?, tails: [CardT
     let archived = tails.first { $0.last4 == last4 && $0.archived }
     if let card = active ?? archived {
         let suffix = card.archived ? " (thẻ đã ngưng dùng)" : ""
-        return (card.kind, "Thẻ •• \(last4) — đã đăng ký \(card.kind.label)\(suffix)")
+        return (card.kind, "Thẻ •• \(last4) — đã đăng ký \(card.kind.storedLabel)\(suffix)")
     }
     let brandText = (cardBrand?.isEmpty == false) ? "\(cardBrand!) " : ""
     return (.unknown, "Thẻ \(brandText)•• \(last4) chưa đăng ký — anh chọn giúp")
+}
+
+/// L10N: lý do phân loại LƯU bằng tiếng Việt (CardsView so tiền tố để
+/// xếp lại theo thẻ) — chỉ dịch lúc HIỂN THỊ.
+func localizedClassificationReason(_ reason: String) -> String {
+    guard L10n.current == .en, !reason.isEmpty else { return reason }
+    let exact = L(reason)
+    if exact != reason { return exact }
+    func m(_ pattern: String) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pattern),
+              let r = re.firstMatch(in: reason, range: NSRange(reason.startIndex..., in: reason))
+        else { return nil }
+        return (1..<r.numberOfRanges).map {
+            Range(r.range(at: $0), in: reason).map { String(reason[$0]) } ?? ""
+        }
+    }
+    func kind(_ v: String) -> String {
+        switch v {
+        case "CÁ NHÂN": return "PERSONAL"
+        case "CHƯA RÕ": return "UNCLASSIFIED"
+        default: return v
+        }
+    }
+    if let g = m(#"^Thẻ •• (\d+) — đã đăng ký (.+?)( \(thẻ đã ngưng dùng\))?$"#) {
+        return "Card •• \(g[0]) — registered as \(kind(g[1]))" + (g[2].isEmpty ? "" : " (retired card)")
+    }
+    if let g = m(#"^Thẻ (.*)•• (\d+) chưa đăng ký — anh chọn giúp$"#) {
+        return "Card \(g[0])•• \(g[1]) is not registered — please choose"
+    }
+    if let g = m(#"^Xếp lại theo thẻ •• (\d+) — anh chọn đổi cả hoá đơn cũ$"#) {
+        return "Reclassified by card •• \(g[0]) — you chose to update older receipts"
+    }
+    return reason
 }
 
 // MARK: - Định dạng tiền

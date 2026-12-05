@@ -20,6 +20,9 @@ import LocalAuthentication
 /// khoá, giữ nguyên hợp đồng bảo mật của bản cũ.
 struct ContentView: View {
     @AppStorage("faceIDLockEnabled") private var lockEnabled = true
+    /// L10N: ngôn ngữ giao diện anh chọn (Cài Đặt). Đổi -> dựng lại
+    /// cây giao diện bằng .id để mọi chữ tra lại bảng.
+    @AppStorage(L10n.storageKey) private var appLanguage = AppLanguage.vi.rawValue
     @State private var unlocked = false
     /// Đã dựng cây giao diện lần đầu hay chưa (sau mở khoá đầu
     /// tiên, hoặc ngay từ đầu khi khoá tắt). Một khi đã true thì
@@ -62,6 +65,8 @@ struct ContentView: View {
         ZStack {
             if !lockEnabled || treeMounted {
                 TabShellView(lockNote: lockNote, pendingImportURLs: gatedImportURLs, unlockTick: unlockTick)
+                    .environment(\.locale, Locale(identifier: appLanguage == AppLanguage.en.rawValue ? "en_US" : "vi_VN"))
+                    .id(appLanguage)
             }
             if lockEnabled && !unlocked {
                 // Lớp phủ khoá: nền ĐẶC toàn màn (không nhìn
@@ -160,13 +165,13 @@ struct ContentView: View {
         // .deviceOwnerAuthentication = Face ID, hỏng thì rơi về mật mã máy.
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
             // Không có sinh trắc lẫn mật mã -> fail-open, không khoá người dùng ở ngoài.
-            lockNote = "Máy chưa đặt Face ID/mật mã nên app mở không khoá. Anh có thể tắt khoá hẳn trong Thẻ & Cài Đặt."
+            lockNote = L("Máy chưa đặt Face ID/mật mã nên app mở không khoá. Anh có thể tắt khoá hẳn trong Thẻ & Cài Đặt.")
             unlocked = true
             treeMounted = true
             return
         }
         context.evaluatePolicy(.deviceOwnerAuthentication,
-                               localizedReason: "Mở khoá GL-Keeper") { success, _ in
+                               localizedReason: L("Mở khoá GL-Keeper")) { success, _ in
             DispatchQueue.main.async {
                 if success {
                     unlocked = true
@@ -176,7 +181,7 @@ struct ContentView: View {
                     treeMounted = true
                     lockNote = nil
                 } else {
-                    lockNote = "Chưa mở được — anh bấm nút dưới để thử lại (hoặc dùng mật mã máy)."
+                    lockNote = L("Chưa mở được — anh bấm nút dưới để thử lại (hoặc dùng mật mã máy).")
                 }
             }
         }

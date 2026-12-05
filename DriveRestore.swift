@@ -77,12 +77,12 @@ enum DriveRestore {
                     completion: @escaping (RestoreReport) -> Void) {
         var report = RestoreReport(startedAt: Date())
         guard !isRunning else {
-            report.abortedReason = "đang có một lượt khôi phục chạy"
+            report.abortedReason = L("đang có một lượt khôi phục chạy")
             completion(report)
             return
         }
         guard DriveAuth.isSignedIn else {
-            report.abortedReason = "chưa đăng nhập Google"
+            report.abortedReason = L("chưa đăng nhập Google")
             completion(report)
             return
         }
@@ -90,7 +90,7 @@ enum DriveRestore {
         do {
             localHashes = try localIndex(context)
         } catch {
-            report.abortedReason = "đọc sổ trên máy thất bại — không khôi phục"
+            report.abortedReason = L("đọc sổ trên máy thất bại — không khôi phục")
             completion(report)
             return
         }
@@ -149,12 +149,12 @@ enum DriveRestore {
         DriveAuth.validAccessToken { token, expired in
             queue.async {
                 guard let token else {
-                    abort(expired ? "phiên Google hết hạn — đăng nhập lại"
-                                  : "chưa lấy được token Google (mạng?)")
+                    abort(expired ? L("phiên Google hết hạn — đăng nhập lại")
+                                  : L("chưa lấy được token Google (mạng?)"))
                     return
                 }
                 listAll(token: token, parentID: "root") { rootList in
-                    guard let rootList else { abort("không liệt kê được My Drive"); return }
+                    guard let rootList else { abort(L("không liệt kê được My Drive")); return }
                     let roots = rootList.filter {
                         $0.name == DriveConfig.rootFolderName
                             && $0.mimeType == DriveConfig.folderMIME
@@ -169,14 +169,14 @@ enum DriveRestore {
                     }
                     guard let root else {
                         abort(roots.isEmpty
-                              ? "không có thư mục \(DriveConfig.rootFolderName) trên Drive"
-                              : "có \(roots.count) thư mục \(DriveConfig.rootFolderName) — không đoán")
+                              ? LF("không có thư mục %@ trên Drive", DriveConfig.rootFolderName)
+                              : LF("có %ld thư mục %@ — không đoán", roots.count, DriveConfig.rootFolderName))
                         return
                     }
                     listAll(token: token, parentID: root.id) { children in
-                        guard let children else { abort("không liệt kê được thư mục gốc"); return }
+                        guard let children else { abort(L("không liệt kê được thư mục gốc")); return }
                         guard let manifestFile = children.first(where: { $0.name == "manifest.json" }) else {
-                            abort("không có manifest.json trên Drive")
+                            abort(L("không có manifest.json trên Drive"))
                             return
                         }
                         let receiptsFolder = children.first {
@@ -192,13 +192,13 @@ enum DriveRestore {
                                 guard case .success(let data) = result,
                                       let manifest = try? MirrorJSON.decoder()
                                         .decode(MirrorManifest.self, from: data) else {
-                                    abort("không tải/giải mã được manifest.json")
+                                    abort(L("không tải/giải mã được manifest.json"))
                                     return
                                 }
                                 loadFolderIndex(token: token, folder: receiptsFolder) { receiptFolders in
-                                    guard let receiptFolders else { abort("không liệt kê được receipts/"); return }
+                                    guard let receiptFolders else { abort(L("không liệt kê được receipts/")); return }
                                     loadFolderIndex(token: token, folder: deletedFolder) { deletedFolders in
-                                        guard let deletedFolders else { abort("không liệt kê được _deleted/"); return }
+                                        guard let deletedFolders else { abort(L("không liệt kê được _deleted/")); return }
                                         plan(manifest: manifest, localHashes: localHashes,
                                              receiptFolders: receiptFolders,
                                              deletedNames: Set(deletedFolders.keys),
@@ -263,7 +263,7 @@ enum DriveRestore {
                 report.alreadyPresent += 1
             case .conflict:
                 report.conflicts.append("\(e.id) · \(byID[e.id]?.vendor ?? "?") · "
-                    + "trên máy đã có tờ này với nội dung KHÁC bản Drive — giữ bản máy")
+                    + L("trên máy đã có tờ này với nội dung KHÁC bản Drive — giữ bản máy"))
             case .skipDeleted:
                 report.skippedDeleted += 1
             case .skipNoFolder:
@@ -306,13 +306,13 @@ enum DriveRestore {
         listAll(token: token, parentID: folder.id) { children in
             queue.async {
                 guard let children else {
-                    completion(.failure(StageError(text: "không liệt kê được thư mục tờ")))
+                    completion(.failure(StageError(text: L("không liệt kê được thư mục tờ"))))
                     return
                 }
                 var byName: [String: RestoreDriveFile] = [:]
                 for c in children { byName[c.name] = c }
                 guard let json = byName["receipt.json"] else {
-                    completion(.failure(StageError(text: "thiếu receipt.json")))
+                    completion(.failure(StageError(text: L("thiếu receipt.json"))))
                     return
                 }
                 DriveAPI.download(token: token, fileID: json.id) { result in
@@ -320,12 +320,12 @@ enum DriveRestore {
                         guard case .success(let data) = result,
                               let file = try? MirrorJSON.decoder()
                                 .decode(MirrorReceiptFile.self, from: data) else {
-                            completion(.failure(StageError(text: "không tải/giải mã được receipt.json")))
+                            completion(.failure(StageError(text: L("không tải/giải mã được receipt.json"))))
                             return
                         }
                         guard file.receipt.folderID == entry.id else {
                             completion(.failure(StageError(
-                                text: "receipt.json mang danh tính \(file.receipt.folderID) khác thư mục")))
+                                text: LF("receipt.json mang danh tính %@ khác thư mục", file.receipt.folderID))))
                             return
                         }
                         var refs = file.originals
@@ -365,13 +365,13 @@ enum DriveRestore {
         let ref = refs[index]
         guard RestorePlanner.isSafeFileName(ref.sourceFileName),
               let remote = byName[ref.mirrorFileName] else {
-            completion(.failure(StageError(text: "tên file gốc không hợp lệ: \(ref.sourceFileName)")))
+            completion(.failure(StageError(text: LF("tên file gốc không hợp lệ: %@", ref.sourceFileName))))
             return
         }
         DriveAPI.download(token: token, fileID: remote.id) { result in
             queue.async {
                 guard case .success(let data) = result else {
-                    completion(.failure(StageError(text: "tải \(ref.mirrorFileName) thất bại")))
+                    completion(.failure(StageError(text: LF("tải %@ thất bại", ref.mirrorFileName))))
                     return
                 }
                 let md5 = Insecure.MD5.hash(data: data)
@@ -380,14 +380,14 @@ enum DriveRestore {
                         byteCount: ref.byteCount, expectedMD5: remote.md5Checksum,
                         actualCount: data.count, actualMD5: md5) else {
                     completion(.failure(StageError(
-                        text: "\(ref.mirrorFileName) không khớp byte (số byte/MD5)")))
+                        text: LF("%@ không khớp byte (số byte/MD5)", ref.mirrorFileName))))
                     return
                 }
                 let staged = staging.appendingPathComponent(UUID().uuidString)
                 do {
                     try data.write(to: staged, options: [.atomic])
                 } catch {
-                    completion(.failure(StageError(text: "ghi file tạm thất bại")))
+                    completion(.failure(StageError(text: L("ghi file tạm thất bại"))))
                     return
                 }
                 let sha = sha256Hex(data)
@@ -442,7 +442,7 @@ enum DriveRestore {
         // Đọc lại danh tính trên máy NGAY LÚC ÁP (anh có thể đã lưu
         // tờ mới trong lúc tải) — trùng thì là xung đột, không ghi.
         guard let present = try? localIndex(context) else {
-            report.abortedReason = "đọc sổ trên máy thất bại lúc áp — không ghi gì"
+            report.abortedReason = L("đọc sổ trên máy thất bại lúc áp — không ghi gì")
             return
         }
         let fm = FileManager.default
@@ -450,7 +450,7 @@ enum DriveRestore {
         for item in staged {
             let snap = item.snapshot
             if present[snap.folderID] != nil {
-                report.conflicts.append("\(snap.folderID) · \(snap.vendor) · tờ vừa xuất hiện trên máy trong lúc tải — giữ bản máy")
+                report.conflicts.append("\(snap.folderID) · \(snap.vendor) · " + L("tờ vừa xuất hiện trên máy trong lúc tải — giữ bản máy"))
                 continue
             }
             // Quyết định từng file TRƯỚC khi ghi bất kỳ file nào.
@@ -467,7 +467,7 @@ enum DriveRestore {
                                                          downloadedSHA256: f.sha256)))
             }
             if let clash = plan.first(where: { $0.decision == .conflict }) {
-                report.conflicts.append("\(snap.folderID) · \(snap.vendor) · file \(clash.name) trên máy khác byte bản Drive — giữ bản máy, không khôi phục tờ")
+                report.conflicts.append("\(snap.folderID) · \(snap.vendor) · " + LF("file %@ trên máy khác byte bản Drive — giữ bản máy, không khôi phục tờ", clash.name))
                 continue
             }
             var written: [String] = []
@@ -484,7 +484,7 @@ enum DriveRestore {
             }
             if writeFailed {
                 for n in written { ImageStore.delete(fileName: n) }
-                report.failed.append("\(snap.folderID) · ghi file gốc vào máy thất bại")
+                report.failed.append("\(snap.folderID) · " + L("ghi file gốc vào máy thất bại"))
                 continue
             }
             let receipt = makeReceipt(from: snap)
@@ -526,7 +526,7 @@ enum DriveRestore {
             } else {
                 context.rollback()
                 for n in written { ImageStore.delete(fileName: n) }
-                report.failed.append("\(snap.folderID) · lưu sổ thất bại — đã gỡ file vừa ghi")
+                report.failed.append("\(snap.folderID) · " + L("lưu sổ thất bại — đã gỡ file vừa ghi"))
             }
         }
     }
@@ -589,7 +589,7 @@ enum DriveRestore {
 
     private static func tally(context: ModelContext, report: inout RestoreReport) {
         guard let all = try? context.fetch(FetchDescriptor<Receipt>()) else {
-            report.warnings.append("không đọc lại được sổ để đối chiếu")
+            report.warnings.append(L("không đọc lại được sổ để đối chiếu"))
             return
         }
         // Chỉ các tờ có danh tính nằm trong manifest active — để
@@ -620,7 +620,7 @@ struct DriveRestoreSection: View {
             Button {
                 confirm = true
             } label: {
-                Label(running ? "Đang khôi phục…" : "Khôi phục từ Drive",
+                Label(running ? L("Đang khôi phục…") : L("Khôi phục từ Drive"),
                       systemImage: "arrow.down.doc")
             }
             .disabled(running || !DriveAuth.isSignedIn)

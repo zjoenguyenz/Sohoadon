@@ -103,11 +103,11 @@ enum ExportBuilder {
         try ZipReader.forEachEntry(of: zip) { name, data in
             seen.insert(name)
             if let src = expected[name], src != data {
-                throw Failure.text("mục \(name) khác byte bản gốc")
+                throw Failure.text(LF("mục %@ khác byte bản gốc", name))
             }
         }
         guard seen == expectedNames else {
-            throw Failure.text("ZIP thiếu/thừa mục (\(seen.count) / \(expectedNames.count))")
+            throw Failure.text(LF("ZIP thiếu/thừa mục (%ld / %ld)", seen.count, expectedNames.count))
         }
     }
 
@@ -139,7 +139,7 @@ enum ExportBuilder {
         let totals = TaxReportMath.totals(yearRows)
         let (csv, official) = TaxPackCSV.document(yearRows)
         guard TaxPackCSV.verify(csv, against: totals) else {
-            throw Failure.text("CSV không khớp tổng màn Báo Cáo — KHÔNG xuất")
+            throw Failure.text(L("CSV không khớp tổng màn Báo Cáo — KHÔNG xuất"))
         }
         let pdf = TaxPackPDF.render(year: year, totals: totals,
                                     categories: TaxReportMath.categoryRows(yearRows),
@@ -307,8 +307,8 @@ struct AccountantExportView: View {
                 Toggle("Chỉ tờ chính thức", isOn: $officialOnly)
             }
             Section {
-                Text("\(picked.count) tờ khớp bộ lọc")
-                Button(working ? "Đang tạo ZIP…" : "Tạo ZIP file gốc + mục lục") {
+                Text(LF("%ld tờ khớp bộ lọc", picked.count))
+                Button(working ? L("Đang tạo ZIP…") : L("Tạo ZIP file gốc + mục lục")) {
                     build(picked)
                 }
                 .disabled(working || picked.isEmpty)
@@ -343,11 +343,11 @@ struct AccountantExportView: View {
                 switch outcome {
                 case .success(let out):
                     let url = out.url, s = out.summary
-                    result = "\(s.receipts) tờ · \(s.filesIncluded) file gốc trong ZIP · \(s.filesMissing) file THIẾU (\(s.receiptsWithMissing.count) tờ) — đã đọc lại ZIP, khớp byte."
+                    result = LF("%ld tờ · %ld file gốc trong ZIP · %ld file THIẾU (%ld tờ) — đã đọc lại ZIP, khớp byte.", s.receipts, s.filesIncluded, s.filesMissing, s.receiptsWithMissing.count)
                     DiagLog.log(.app, "XUẤT kế toán: \(s.receipts) tờ, \(s.filesIncluded) file, \(s.filesMissing) thiếu")
                     ExportSharePresenter.share(url)
                 case .failure(let e):
-                    errorText = "Không tạo được ZIP: \(e)"
+                    errorText = LF("Không tạo được ZIP: %@", "\(e)")
                     DiagLog.log(.app, "XUẤT kế toán THẤT BẠI: \(e)")
                 }
             }
@@ -366,7 +366,7 @@ struct TaxPackExportSection: View {
 
     var body: some View {
         Section {
-            Button(working ? "Đang tạo Tax Pack…" : "Xuất Tax Pack \(String(year)) (PDF + CSV + ZIP)") {
+            Button(working ? L("Đang tạo Tax Pack…") : LF("Xuất Tax Pack %@ (PDF + CSV + ZIP)", String(year))) {
                 build()
             }
             .disabled(working)
@@ -401,11 +401,11 @@ struct TaxPackExportSection: View {
                 working = false
                 switch outcome {
                 case .success(let url):
-                    message = "Đã tạo Tax Pack \(year) — tổng khớp màn Báo Cáo, ZIP đã đọc lại khớp byte."
+                    message = LF("Đã tạo Tax Pack %@ — tổng khớp màn Báo Cáo, ZIP đã đọc lại khớp byte.", String(year))
                     DiagLog.log(.app, "XUẤT Tax Pack \(year): xong")
                     ExportSharePresenter.share(url)
                 case .failure(let e):
-                    errorText = "Không tạo được Tax Pack: \(e)"
+                    errorText = LF("Không tạo được Tax Pack: %@", "\(e)")
                     DiagLog.log(.app, "XUẤT Tax Pack \(year) THẤT BẠI: \(e)")
                 }
             }

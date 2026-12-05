@@ -77,7 +77,7 @@ struct HomeView: View {
                                     .background(DS.warning.opacity(0.14))
                                     .clipShape(Circle())
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(needsReviewCount) hoá đơn chờ phân loại / duyệt")
+                                    Text(LF("%ld hoá đơn chờ phân loại / duyệt", needsReviewCount))
                                         .font(.body.weight(.semibold))
                                         .foregroundStyle(.primary)
                                     Text("Chưa duyệt = chưa phải chứng từ chính thức")
@@ -123,7 +123,7 @@ struct HomeView: View {
                                         }
                                         .frame(width: 42, height: 42)
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(entry.name)
+                                            Text(L(entry.name))
                                                 .lineLimit(1)
                                             Text(entry.kind.label)
                                                 .font(.caption)
@@ -199,7 +199,7 @@ struct HomeView: View {
     }
 
     private func sectionTitle(_ text: String) -> some View {
-        Text(text)
+        Text(L(text))
             .font(.subheadline.weight(.bold))
             .foregroundStyle(.secondary)
             .textCase(.uppercase)
@@ -212,11 +212,11 @@ struct HomeView: View {
     /// toàn Cá nhân / tỉ lệ phần trăm khi có cả hai.
     private var heroSubtitle: String {
         let personal = yearSum(.personal), business = yearSum(.business)
-        if personal == 0 && business > 0 { return "Toàn bộ là Business" }
-        if business == 0 && personal > 0 { return "Toàn bộ là Cá nhân" }
+        if personal == 0 && business > 0 { return L("Toàn bộ là Business") }
+        if business == 0 && personal > 0 { return L("Toàn bộ là Cá nhân") }
         let total = max(yearTotalCents, 1)
         let bPct = Int((Double(business) / Double(total) * 100).rounded())
-        return "Business \(bPct)% · Cá nhân \(100 - bPct)%"
+        return LF("Business %ld%% · Cá nhân %ld%%", bPct, 100 - bPct)
     }
 
     private func actionTile(icon: String, title: String, action: @escaping () -> Void) -> some View {
@@ -225,7 +225,7 @@ struct HomeView: View {
                 Image(systemName: icon)
                     .font(.title3)
                     .foregroundStyle(DS.brand)
-                Text(title)
+                Text(L(title))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -240,7 +240,7 @@ struct HomeView: View {
 
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: DS.spaceM) {
-            Text("TỔNG CHI NĂM NAY — \(String(Calendar.current.component(.year, from: Date())))")
+            Text(LF("TỔNG CHI NĂM NAY — %@", String(Calendar.current.component(.year, from: Date()))))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white.opacity(0.75))
                 .tracking(0.6)
@@ -264,7 +264,7 @@ struct HomeView: View {
             // P2-0/C-2: tiền chờ duyệt hiện RIÊNG — tổng lớn
             // ở trên là tổng chính thức (đã duyệt) mà thôi.
             if yearPendingTotal != 0 {
-                Text("Đang chờ duyệt: \(formatMoney(cents: yearPendingTotal)) — chưa tính vào tổng chính thức")
+                Text(LF("Đang chờ duyệt: %@ — chưa tính vào tổng chính thức", formatMoney(cents: yearPendingTotal)))
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.82))
             }
@@ -360,11 +360,11 @@ struct ReportsView: View {
                 if readinessGap > 0 {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Năm \(String(selectedYear)) chưa sẵn sàng",
+                            Label(LF("Năm %@ chưa sẵn sàng", String(selectedYear)),
                                   systemImage: "exclamationmark.triangle.fill")
                                 .font(.headline)
                                 .foregroundStyle(DS.warning)
-                            Text("Còn \(readinessGap) tờ chưa phân loại / chờ duyệt — xuất hồ sơ bây giờ sẽ thiếu các tờ này.")
+                            Text(LF("Còn %ld tờ chưa phân loại / chờ duyệt — xuất hồ sơ bây giờ sẽ thiếu các tờ này.", readinessGap))
                                 .font(.callout)
                             NavigationLink {
                                 ReceiptListView(onlyNeedsReview: true)
@@ -378,7 +378,7 @@ struct ReportsView: View {
                     }
                 }
 
-                Section("Tổng năm \(String(selectedYear))") {
+                Section(LF("Tổng năm %@", String(selectedYear))) {
                     HStack {
                         Label("CÁ NHÂN", systemImage: "person.fill")
                             .foregroundStyle(Theme.personalColor)
@@ -404,7 +404,7 @@ struct ReportsView: View {
                                 .monospacedDigit()
                         }
                     }
-                    Text("\(totals.count) hoá đơn · \(totals.needsReviewCount) tờ đang chờ duyệt (\(formatMoney(cents: totals.pending))) — tổng ở trên chỉ tính tờ ĐÃ duyệt, tiền chờ chưa tính vào")
+                    Text(LF("%ld hoá đơn · %ld tờ đang chờ duyệt (%@) — tổng ở trên chỉ tính tờ ĐÃ duyệt, tiền chờ chưa tính vào", totals.count, totals.needsReviewCount, formatMoney(cents: totals.pending)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -417,8 +417,8 @@ struct ReportsView: View {
                                 Image(systemName: kind.iconName)
                                     .foregroundStyle(kind.color)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(row.name)
-                                    Text("\(row.count) hoá đơn")
+                                    Text(L(row.name))
+                                    Text(LF("%ld hoá đơn", row.count))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

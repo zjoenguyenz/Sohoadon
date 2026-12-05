@@ -129,7 +129,7 @@ struct ScanView: View {
             onScan: { scan in
                 showCamera = false
                 guard scan.pageCount > 0 else {
-                    errorText = "Chưa chụp được trang nào — anh thử lại giúp."
+                    errorText = L("Chưa chụp được trang nào — anh thử lại giúp.")
                     return
                 }
                 // V3 (Pha 4): đọc MỌI trang của lượt quét
@@ -141,7 +141,7 @@ struct ScanView: View {
             onCancel: { showCamera = false },
             onError: { error in
                 showCamera = false
-                errorText = "Quét thất bại: \(error.localizedDescription)"
+                errorText = LF("Quét thất bại: %@", error.localizedDescription)
             }
         )
         .ignoresSafeArea()
@@ -174,7 +174,7 @@ struct ScanView: View {
 
                 if isProcessing {
                     ProgressView()
-                    Text(statusText ?? "Đang đọc hoá đơn…")
+                    Text(statusText ?? L("Đang đọc hoá đơn…"))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -231,7 +231,7 @@ struct ScanView: View {
                                 // "NẠP FILE:" ở presenter).
                             },
                             onFailure: { error in
-                                errorText = "Không nạp được file: \(error.localizedDescription)"
+                                errorText = LF("Không nạp được file: %@", error.localizedDescription)
                             })
                     } label: {
                         Label("Nạp file (PDF / ảnh tải về)", systemImage: "folder")
@@ -290,7 +290,7 @@ struct ScanView: View {
                         onFinish: { images in
                             showCamera = false
                             guard !images.isEmpty else {
-                                errorText = "Chưa chụp được trang nào — anh thử lại giúp."
+                                errorText = L("Chưa chụp được trang nào — anh thử lại giúp.")
                                 return
                             }
                             process(cameraImages: images)
@@ -308,7 +308,7 @@ struct ScanView: View {
                        let image = UIImage(data: data) {
                         process(image: image, source: .photoLibrary)
                     } else {
-                        errorText = "Không mở được ảnh đã chọn."
+                        errorText = L("Không mở được ảnh đã chọn.")
                     }
                     pickerItem = nil
                 }
@@ -382,7 +382,7 @@ struct ScanView: View {
         }
         blockedDraft = restored.draft
         blockedQuality = restored.quality
-        statusText = "Đã khôi phục tờ bị cổng chất lượng chặn từ lần mở trước — anh quyết định ở khung cảnh báo bên dưới giúp."
+        statusText = L("Đã khôi phục tờ bị cổng chất lượng chặn từ lần mở trước — anh quyết định ở khung cảnh báo bên dưới giúp.")
     }
 
     /// P-DRAFT (L-2026-11-13-14): mở lại màn Kiểm Lại với bản nháp
@@ -404,7 +404,7 @@ struct ScanView: View {
         }
         restoredReviewEdits = snapshot.reviewEdits
         draft = restored
-        statusText = "Đã khôi phục bản nháp chưa lưu từ lần mở trước — anh kiểm lại rồi bấm Lưu giúp."
+        statusText = L("Đã khôi phục bản nháp chưa lưu từ lần mở trước — anh kiểm lại rồi bấm Lưu giúp.")
     }
 
     /// Đổ URL từ onOpenURL vào hàng chờ nạp chung rồi xoá danh sách chờ —
@@ -529,7 +529,7 @@ struct ScanView: View {
         // Tờ bị chặn chưa được quyết định thì không đọc tờ mới
         // chen qua (trạng thái bị chặn là của riêng tờ đó).
         guard blockedDraft == nil else {
-            statusText = "Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp."
+            statusText = L("Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp.")
             return
         }
         var names: [String] = []
@@ -538,7 +538,7 @@ struct ScanView: View {
             let image = scan.imageOfPage(at: index)
             guard let name = ImageStore.saveJPEG(image) else {
                 for saved in names { ImageStore.delete(fileName: saved) }
-                errorText = "Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp."
+                errorText = L("Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp.")
                 return
             }
             names.append(name)
@@ -547,7 +547,7 @@ struct ScanView: View {
         guard !names.isEmpty else { return }
         let pageCG = images.compactMap { ReceiptReader.uprightCGImage(from: $0) }
         guard pageCG.count == images.count, !pageCG.isEmpty else {
-            errorText = "Không dựng được ảnh đã quét để đọc."
+            errorText = L("Không dựng được ảnh đã quét để đọc.")
             return
         }
         // S2: làm phẳng từng trang trước khi đọc (bản phẳng là
@@ -561,7 +561,7 @@ struct ScanView: View {
     /// bằng chứng), tất cả-hoặc-không; rồi làm phẳng + đọc.
     private func process(cameraImages: [UIImage]) {
         guard blockedDraft == nil else {
-            statusText = "Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp."
+            statusText = L("Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp.")
             return
         }
         var names: [String] = []
@@ -569,7 +569,7 @@ struct ScanView: View {
         for image in cameraImages {
             guard let name = ImageStore.saveJPEG(image) else {
                 for saved in names { ImageStore.delete(fileName: saved) }
-                errorText = "Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp."
+                errorText = L("Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp.")
                 return
             }
             names.append(name)
@@ -578,7 +578,7 @@ struct ScanView: View {
         guard !names.isEmpty else { return }
         let pageCG = images.compactMap { ReceiptReader.uprightCGImage(from: $0) }
         guard pageCG.count == images.count, !pageCG.isEmpty else {
-            errorText = "Không dựng được ảnh đã chụp để đọc."
+            errorText = L("Không dựng được ảnh đã chụp để đọc.")
             return
         }
         flattenThenRead(names: names, pageCG: pageCG)
@@ -595,7 +595,7 @@ struct ScanView: View {
     /// như trước). Chạy nền; runRead tự lo phần còn lại.
     private func flattenThenRead(names: [String], pageCG: [CGImage]) {
         isProcessing = true
-        statusText = "Đang làm phẳng bản scan…"
+        statusText = L("Đang làm phẳng bản scan…")
         DispatchQueue.global(qos: .userInitiated).async {
             var readPages: [CGImage] = []
             for (index, cg) in pageCG.enumerated() {
@@ -629,17 +629,17 @@ struct ScanView: View {
                          originalFileNames: [String] = [],
                          pdfRenderScale: Double? = nil) {
         guard blockedDraft == nil else {
-            statusText = "Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp."
+            statusText = L("Anh quyết định tờ đang bị chặn trước, rồi mới đọc tờ tiếp theo giúp.")
             processNextImportedFile()
             return
         }
         guard let fileName = ImageStore.saveJPEG(image) else {
-            errorText = "Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp."
+            errorText = L("Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp.")
             processNextImportedFile()
             return
         }
         guard let cg = ReceiptReader.uprightCGImage(from: image) else {
-            errorText = "Không dựng được ảnh để đọc."
+            errorText = L("Không dựng được ảnh để đọc.")
             processNextImportedFile()
             return
         }
@@ -666,7 +666,7 @@ struct ScanView: View {
                          originalFileNames: [String] = [],
                          rawTextIsPDFTextLayer: Bool = false) {
         isProcessing = true
-        statusText = importProgressText ?? "Đang đọc hoá đơn…"
+        statusText = importProgressText ?? L("Đang đọc hoá đơn…")
         importProgressText = nil
         errorText = nil
         var request = request
@@ -700,7 +700,7 @@ struct ScanView: View {
                         FlatScan.deleteFlat(forOriginal: name)
                     }
                     statusText = nil
-                    errorText = "Không đọc được chữ nào trong ảnh — anh chụp lại rõ hơn, đủ sáng giúp."
+                    errorText = L("Không đọc được chữ nào trong ảnh — anh chụp lại rõ hơn, đủ sáng giúp.")
                     processNextImportedFile()
                     return
                 }
@@ -758,7 +758,7 @@ struct ScanView: View {
         // thì nói thật bằng dòng trạng thái để anh biết mà lưu
         // sớm, không lặng im quay về chế độ dễ mất như trước.
         if !PendingDraftStore.save(PendingDraftSnapshot(draft: newDraft)) {
-            let warning = "Chưa ghi được bản nháp phòng hờ xuống máy — anh lưu sớm giúp, đừng rời app lâu kẻo mất bản đang kiểm."
+            let warning = L("Chưa ghi được bản nháp phòng hờ xuống máy — anh lưu sớm giúp, đừng rời app lâu kẻo mất bản đang kiểm.")
             statusText = statusText.map { $0 + " " + warning } ?? warning
         }
     }
@@ -769,13 +769,13 @@ struct ScanView: View {
         var issues: [String] = []
         for detected in outcome.detected {
             switch detected {
-            case "blur": issues.append("hơi mờ")
-            case "glare": issues.append("bị chói sáng")
-            case "lowContrast": issues.append("tương phản thấp (chữ nhạt)")
+            case "blur": issues.append(L("hơi mờ"))
+            case "glare": issues.append(L("bị chói sáng"))
+            case "lowContrast": issues.append(L("tương phản thấp (chữ nhạt)"))
             default: issues.append(detected)
             }
         }
-        return issues.isEmpty ? "chất lượng chưa đạt"
+        return issues.isEmpty ? L("chất lượng chưa đạt")
             : issues.joined(separator: ", ")
     }
 
@@ -796,7 +796,7 @@ struct ScanView: View {
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.headline)
                     .foregroundStyle(.orange)
-                Text("Ảnh \(qualityIssueText(quality)) — app chưa mở tờ này để kiểm hay lưu. Ảnh gốc của tờ vẫn đã lưu trong máy. Anh chụp / chọn lại rõ hơn, hoặc vẫn đọc tờ này nếu không chụp lại được.")
+                Text(LF("Ảnh %@ — app chưa mở tờ này để kiểm hay lưu. Ảnh gốc của tờ vẫn đã lưu trong máy. Anh chụp / chọn lại rõ hơn, hoặc vẫn đọc tờ này nếu không chụp lại được.", qualityIssueText(quality)))
                     .font(.callout)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 12) {
@@ -852,18 +852,18 @@ struct ScanView: View {
     private func qualityNote(_ outcome: QualityOutcome?) -> String? {
         guard let outcome, outcome.decision != .pass else { return nil }
         if outcome.decision == .block {
-            return "Ảnh \(qualityIssueText(outcome)) — cổng chất lượng đánh giá tờ này rất kém, nhưng bản này chỉ cảnh báo chứ không chặn: anh kiểm tra kỹ từng số ở màn sau giúp."
+            return LF("Ảnh %@ — cổng chất lượng đánh giá tờ này rất kém, nhưng bản này chỉ cảnh báo chứ không chặn: anh kiểm tra kỹ từng số ở màn sau giúp.", qualityIssueText(outcome))
         }
         if outcome.escalated {
-            return "Ảnh \(qualityIssueText(outcome)) — đây là tờ thứ \(outcome.consecutiveRejects) liên tiếp ảnh chưa đạt: anh kiểm tra kỹ các số ở màn sau giúp, và nếu chụp lại được thì đủ sáng, tránh chói, giữ máy yên."
+            return LF("Ảnh %@ — đây là tờ thứ %ld liên tiếp ảnh chưa đạt: anh kiểm tra kỹ các số ở màn sau giúp, và nếu chụp lại được thì đủ sáng, tránh chói, giữ máy yên.", qualityIssueText(outcome), outcome.consecutiveRejects)
         }
-        return "Ảnh \(qualityIssueText(outcome)) — anh kiểm tra kỹ các số ở màn sau giúp."
+        return LF("Ảnh %@ — anh kiểm tra kỹ các số ở màn sau giúp.", qualityIssueText(outcome))
     }
 
     /// Dòng trạng thái khi anh bấm "Vẫn đọc tờ này" ở khung bị
     /// chặn: nói rõ đây là đọc theo quyết định của anh.
     private func blockedNote(_ outcome: QualityOutcome) -> String {
-        "Đã đọc tờ bị chặn theo yêu cầu của anh (ảnh \(qualityIssueText(outcome))) — anh kiểm tra kỹ các số ở màn sau giúp."
+        LF("Đã đọc tờ bị chặn theo yêu cầu của anh (ảnh %@) — anh kiểm tra kỹ các số ở màn sau giúp.", qualityIssueText(outcome))
     }
 
     // MARK: - WP3: nạp file từ Files (CODE-AUDIT F1)
@@ -884,7 +884,7 @@ struct ScanView: View {
         let url = importQueue.removeFirst()
         importBatchTaken += 1
         let total = importBatchTaken + importQueue.count
-        importProgressText = total > 1 ? "Đang đọc \(importBatchTaken)/\(total) tờ…" : nil
+        importProgressText = total > 1 ? LF("Đang đọc %ld/%ld tờ…", importBatchTaken, total) : nil
         processImportedFile(url: url)
     }
 
@@ -896,7 +896,7 @@ struct ScanView: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
-            errorText = "Không đọc được file \(url.lastPathComponent)."
+            errorText = LF("Không đọc được file %@.", url.lastPathComponent)
             processNextImportedFile()
             return
         }
@@ -916,7 +916,7 @@ struct ScanView: View {
         } else if let image = UIImage(data: data) {
             process(image: image, source: .fileImport, sourceFileName: url.lastPathComponent)
         } else {
-            errorText = "File \(url.lastPathComponent) không phải PDF hay ảnh đọc được."
+            errorText = LF("File %@ không phải PDF hay ảnh đọc được.", url.lastPathComponent)
             processNextImportedFile()
         }
     }
@@ -941,7 +941,7 @@ struct ScanView: View {
         // Bằng chứng gốc lưu TRƯỚC, nguyên byte (CODE-AUDIT F1 mục 5) —
         // lưu hỏng thì báo lỗi thật, không đi tiếp như đã có bằng chứng.
         guard let storedPDFName = ImageStore.saveFile(data: data, fileExtension: "pdf") else {
-            errorText = "Không lưu được file PDF gốc vào máy — anh kiểm tra dung lượng trống giúp."
+            errorText = L("Không lưu được file PDF gốc vào máy — anh kiểm tra dung lượng trống giúp.")
             processNextImportedFile()
             return
         }
@@ -973,7 +973,7 @@ struct ScanView: View {
         // bước này giữ đúng giới hạn 1 trang như Build 1 và ghi rõ ở cổng.
         guard let doc = PDFDocument(data: data), doc.pageCount > 0,
               let image = renderPageImage(doc.page(at: 0)) else {
-            errorText = "PDF không có lớp chữ và không render được trang nào để đọc."
+            errorText = L("PDF không có lớp chữ và không render được trang nào để đọc.")
             processNextImportedFile()
             return
         }
@@ -1107,7 +1107,7 @@ enum ReceiptFilePickerPresenter {
                 let error = NSError(
                     domain: "GLKeeper.FileImport", code: 1,
                     userInfo: [NSLocalizedDescriptionKey:
-                        "Không tìm được cửa sổ để mở bộ chọn file"])
+                        L("Không tìm được cửa sổ để mở bộ chọn file")])
                 DiagLog.log(.app,
                             "NẠP FILE: lỗi — không tìm được view controller để trình: \(error.localizedDescription)")
                 onFailure(error)
