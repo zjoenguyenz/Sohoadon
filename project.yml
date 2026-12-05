@@ -113,8 +113,10 @@ targets:
       # câu tiếng Việt; en.lproj giữ bản dịch, vi.lproj gần rỗng
       # (thiếu khoá -> hiện nguyên câu tiếng Việt).
       - Localization.swift
-      - en.lproj
-      - vi.lproj
+      # Thư mục chứa en.lproj / vi.lproj (XcodeGen chỉ gom .lproj
+      # thành nhóm bản địa hoá khi nằm TRONG một thư mục nguồn).
+      - path: L10n
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nje.sohoadon
