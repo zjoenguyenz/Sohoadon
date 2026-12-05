@@ -1111,7 +1111,7 @@ struct ReceiptDetailView: View {
             Section("Phân loại") {
                 ClassificationBadge(kind: receipt.classification, cardLast4: receipt.cardLast4)
                 if !receipt.classificationReason.isEmpty {
-                    Text(L(receipt.classificationReason))
+                    Text(localizedClassificationReason(receipt.classificationReason))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -2180,7 +2180,7 @@ struct ReviewView: View {
                                 id: \.offset) { _, solution in
                             ForEach(Array(solution.enumerated()),
                                     id: \.offset) { _, fix in
-                                Text(LF("Món #%ld: %@ %@ → %@ [kênh %@]", fix.itemIndex + 1, fix.field.rawValue, fix.oldValue.map { formatMoney(cents: $0) } ?? "—", formatMoney(cents: fix.newValue), fix.channel.rawValue))
+                                Text(LF("Món #%ld: %@ %@ → %@ [kênh %@]", fix.itemIndex + 1, fix.field.rawValue, fix.oldValue.map(formatMoney(cents:)) ?? "—", formatMoney(cents: fix.newValue), fix.channel.rawValue))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -2352,7 +2352,7 @@ struct ReviewView: View {
 
                 Section("Phân loại — gợi ý theo thẻ, anh đổi được") {
                     if !reasonText.isEmpty {
-                        Text(L(reasonText))
+                        Text(localizedClassificationReason(reasonText))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
