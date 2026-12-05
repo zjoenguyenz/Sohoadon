@@ -1,6 +1,6 @@
 {
  "comment": "Vendor = DỮ LIỆU (DESIGN-FINAL §3.4 / M7). Seed: 9 hãng của WP5 (giữ nguyên tên hiển thị + tên khớp đã kiểm chứng) + T-Johnnys Seafood + Pan-Asia trích TỪ CORPUS ĐÓNG BĂNG (dòng header thật trong answers-lr.json / luồng A0 buổi đo 2026-11-11), không gõ từ trí nhớ. Neo phụ: địa chỉ/điện thoại/cụm chữ đọc từ chính các ca corpus ghi kèm ở trường note của từng neo. Thêm vendor mới = thêm mục dữ liệu + ca sinh nó thành fixture hồi quy + bump dataVersion — KHÔNG sửa code.",
- "dataVersion": "vendors-2026-11-22-v45",
+ "dataVersion": "vendors-2026-12-04-v46",
  "vendors": [
   {
    "anchors": [
@@ -282,6 +282,50 @@
    "key": "hobbylobby",
    "matchNames": [
     "HOBBY LOBBY"
+   ],
+   "parserPath": "generic",
+   "printSemantics": null,
+   "signatureItems": []
+  },
+  {
+   "anchors": [
+    {
+     "kind": "phone",
+     "note": "Dong '918-252-9297' duoi dia chi, to Walgreens #07547 anh gui 2026-12-04 (anh chup man hinh doc sai, bao loi o phien Claude).",
+     "value": "9182529297",
+     "weight": "strong"
+    },
+    {
+     "kind": "address",
+     "note": "Dong '#07547 3600 W WASHINGTON ST' dau to, to Walgreens #07547 anh gui 2026-12-04 (anh chup man hinh doc sai, bao loi o phien Claude).",
+     "value": "3600 W WASHINGTON ST",
+     "weight": "strong"
+    },
+    {
+     "kind": "phrase",
+     "note": "Dong cam on in cuoi khoi tong, to Walgreens #07547 anh gui 2026-12-04 (anh chup man hinh doc sai, bao loi o phien Claude) — neo yeu, chi di kem.",
+     "value": "THANK YOU FOR SHOPPING AT WALGREENS",
+     "weight": "weak"
+    }
+   ],
+   "displayName": "Walgreens",
+   "hints": {
+    "itemCodeShapes": [],
+    "labelVariants": {
+     "REGULARPRICE": "PROMO",
+     "MYWALGREENSSAVINGS": "PROMO",
+     "RETURNVALUE": "PROMO",
+     "TOTALSAVINGS": "PROMO",
+     "SAVINGSVALUE": "PROMO",
+     "OPENINGBALANCE": "PROMO",
+     "EARNEDTHISVISIT": "PROMO",
+     "CLOSINGBALANCE": "PROMO"
+    },
+    "note": "Walgreens in 3 dong THONG TIN duoi moi mon (REGULAR PRICE / MYWALGREENS SAVINGS / RETURN VALUE) mang so tien — khong phai mon; tren to Walgreens #07547 anh gui 2026-12-04 (anh chup man hinh doc sai, bao loi o phien Claude) chung bi cong thanh mon ma (67.55 thay vi subtotal 27.99). 'TOTAL SAVINGS $26.37' bat dau bang TOTAL nen luat chung xep ho TOTAL (nguy co neo tong sai). Cac dong so du diem thuong (OPENING/EARNED/CLOSING) cung khong phai mon/tong. Tat ca khai ho PROMO: bi loai khoi be mon, khong lam neo tong."
+   },
+   "key": "walgreens",
+   "matchNames": [
+    "WALGREENS"
    ],
    "parserPath": "generic",
    "printSemantics": null,

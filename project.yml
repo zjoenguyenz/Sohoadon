@@ -119,8 +119,8 @@ targets:
         # Info.plist sinh ra không mang theo. Từ nay mỗi
         # vòng build TĂNG CURRENT_PROJECT_VERSION; cặp
         # info.properties ở dưới phải khớp từng chữ.
-        MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "1.1.4"
+        CURRENT_PROJECT_VERSION: "26"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # V4-4 (D-V4-3 + DESIGN-V4 §8.2): đường đọc v3
         # (parse/parseSams/parseGeneric + engine đối chiếu
@@ -143,9 +143,9 @@ targets:
         # RESET-BUILD (2026-11-29): XcodeGen ghi cặp này vào
         # Info.plist sinh ra — đây là số máy THẬT SỰ hiện
         # (màn Cài Đặt + dòng log mở app đều đọc từ bundle).
-        # Phải khớp cặp settings ở trên: 1.1.0 / 18.
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "19"
+        # Phải khớp cặp settings ở trên: 1.1.4 / 26.
+        CFBundleShortVersionString: "1.1.4"
+        CFBundleVersion: "26"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -253,6 +253,7 @@ targets:
       - BenchImages/WR-cvs-1.jpg
       - BenchImages/WR-dollartree-1.jpg
       - BenchImages/WR-mcdonalds-1.jpg
+      - BenchImages/WR-panasia-1.jpg
       - BenchImages/WR-shell-1.jpg
       - BenchImages/WR-starbucks-1.jpg
       - BenchImages/WR-target-1.jpg

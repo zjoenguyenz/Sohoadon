@@ -129,16 +129,22 @@ final class ClassicTextEngine: OCREngine {
     let minimumTextHeight: Float
     private let languages: [String]
 
+    /// ENGINE-OPT-1: danh sách ngôn ngữ runtime của Vision
+    /// (.accurate, Rev3) là hằng trong một tiến trình — hỏi MỘT
+    /// lần rồi giữ. Trước đây mỗi ClassicTextEngine() hỏi lại
+    /// (mỗi lần đọc + mỗi lượt ROI đa dạng). Giá trị y hệt nên
+    /// LanguagePolicy.effective/override vẫn tính ở init như cũ.
+    /// SDK hiện hành: lời gọi này THROW (bằng chứng: bản
+    /// BenchRunner đã biên dịch xanh ở run #33 dùng try?) ->
+    /// try? + dự phòng [] để LanguagePolicy.effective đi đúng
+    /// nhánh rỗng đã thiết kế ([en-US] + ghi chú trung thực).
+    static let supportedLanguagesRev3Accurate: [String] =
+        (try? VNRecognizeTextRequest.supportedRecognitionLanguages(
+            for: .accurate,
+            revision: VNRecognizeTextRequestRevision3)) ?? []
+
     init(minimumTextHeight: Float = 0) {
-        // SDK hiện hành: lời gọi này THROW (bằng chứng: bản
-        // BenchRunner đã biên dịch xanh ở run #33 dùng try?).
-        // init không throw -> try? + dự phòng [] để
-        // LanguagePolicy.effective đi đúng nhánh rỗng đã thiết
-        // kế ([en-US] + ghi chú trung thực trong manifest).
-        let supported = (try? VNRecognizeTextRequest
-            .supportedRecognitionLanguages(
-                for: .accurate,
-                revision: VNRecognizeTextRequestRevision3)) ?? []
+        let supported = Self.supportedLanguagesRev3Accurate
         let eff = LanguagePolicy.effective(supported: supported)
         let directOverride = LanguagePolicy.directLanguagesOverride
         self.languages = directOverride ?? eff.languages
@@ -217,10 +223,7 @@ final class DocumentsEngine: OCREngine {
         // ghi nhận trung thực: hiệu lực = ưu tiên ∩ runtime của
         // họ cổ điển chỉ là THAM CHIẾU — Pha 3 chốt cách khai.
         // (try?: như ClassicTextEngine ở trên — lời gọi throw.)
-        let supported = (try? VNRecognizeTextRequest
-            .supportedRecognitionLanguages(
-                for: .accurate,
-                revision: VNRecognizeTextRequestRevision3)) ?? []
+        let supported = ClassicTextEngine.supportedLanguagesRev3Accurate
         let eff = LanguagePolicy.effective(supported: supported)
         self.languageNote = eff.note
         self.manifest = EngineManifest(

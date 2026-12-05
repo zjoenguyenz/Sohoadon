@@ -283,7 +283,8 @@ struct ImageRun {
 
 /// A5 (vòng 2): các ca in vết nguồn gốc ở chế độ images (set 1).
 let traceCaseNames: Set<String> = ["25-exxon-1.jpg", "06-kroger-1.jpg",
-                                     "39-publix-4.jpg", "37-cvs-pharmacy-3.jpg"]
+                                     "39-publix-4.jpg", "37-cvs-pharmacy-3.jpg",
+                                     "WR-panasia-1.jpg"]
 
 func printCaseTrace(name: String, run: ImageRun) {
     let lines = run.outcome.diagnostics.assembly.lines
@@ -305,6 +306,9 @@ func printCaseTrace(name: String, run: ImageRun) {
         let fam = CandidateFactory.labelFamily(
             of: t, hasMoney: t.contains { $0.isNumber }).family
         print("TRACE-FINAL \(i) [\(fam)] \(t)")
+    }
+    for (i, it) in r.items.enumerated() {
+        print("TRACE-ITEM \(i) amount=\(it.amountCents.map(String.init) ?? "nil") qty=\(it.qty) name=\(it.name)")
     }
     for s in r.selectionTrace { print("TRACE-SEL \(s)") }
     for k in run.outcome.provenance.keys.sorted() {

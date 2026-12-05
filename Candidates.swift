@@ -162,7 +162,8 @@ enum CandidateFactory {
     /// với luật chung, và gợi ý của tiệm A áp lên tờ tiệm B tệ
     /// nhất chỉ lệch điểm, không mất trường (§2.7).
     static func labelFamily(of text: String, hasMoney: Bool,
-                            vendorVariants: [String: String]? = nil) -> LineLabel {
+                            vendorVariants: [String: String]? = nil,
+                            moneyTokenCount: Int = 0) -> LineLabel {
         let squashed = text.uppercased().filter { !$0.isWhitespace }
         func make(_ family: String, _ rank: Int? = nil) -> LineLabel {
             LineLabel(family: family, rank: rank, labelOnly: !hasMoney)
@@ -173,6 +174,9 @@ enum CandidateFactory {
             for prefix in variants.keys.sorted(by: { $0.count > $1.count }) {
                 guard squashed.hasPrefix(prefix),
                       let family = variants[prefix] else { continue }
+                // INFO-LINES-1TOKEN: biến thể PROMO chỉ áp cho dòng
+                // mang tối đa MỘT token tiền (xem luật INFO-LINES).
+                if family == "PROMO", moneyTokenCount > 1 { continue }
                 var rank: Int? = nil
                 if family == "TAX" {
                     for ch in squashed.dropFirst(prefix.count) {
@@ -252,6 +256,28 @@ enum CandidateFactory {
         if squashed.contains("TOTAL"), hasLongCardMask(text) {
             return make("TENDER")
         }
+        // INFO-LINES (2026-12-04, tờ Walgreens #07547 anh gửi):
+        // dòng THÔNG TIN giá/tiết kiệm mà nhiều chuỗi in kèm số
+        // tiền — KHÔNG phải món (tiền món là dòng giá bán của
+        // nó) và KHÔNG phải neo tổng ("TOTAL SAVINGS 26.37" từng
+        // rơi vào họ TOTAL theo luật contains bên dưới). Bản cũ
+        // cộng "REGULAR PRICE 24.99" / "RETURN VALUE 12.50" thành
+        // món ma (Σ món 67.55 vs tạm tính 27.99). Chỉ khớp TIỀN
+        // TỐ của các cụm thuần thông tin; KHÔNG khớp "SAVINGS"
+        // trần — dòng "<tiệm> SAVINGS 1.00-" là dòng ĐIỀU CHỈNH
+        // có thể tham gia đẳng thức tạm tính (đã có luật riêng ở
+        // tầng món). Họ PROMO: tầng món loại cứng, tầng tổng không
+        // lấy làm neo.
+        // INFO-LINES-1TOKEN (ca 15-walgreens-1 GATE100, run #80):
+        // dòng thông tin thật mang ĐÚNG một số tiền ("REGULAR
+        // PRICE 24.99"). Dòng mang ≥ 2 token là dòng RÁP CHÉO
+        // (ảnh chụp hai tờ cạnh nhau: "RETURN VALUE 6.49 ea OTC
+        // -6.49 RET") — token thứ hai thuộc tờ kia, không được
+        // xoá vai trò; giữ hành vi cũ (rơi xuống các luật sau).
+        for prefix in Self.infoLinePrefixes
+        where squashed.hasPrefix(prefix) && moneyTokenCount <= 1 {
+            return make("PROMO")
+        }
         if squashed.contains("TOTAL") || squashed.contains("AMOUNTDUE")
             || squashed.contains("BALANCEDUE") {
             return make("TOTAL")
@@ -272,6 +298,14 @@ enum CandidateFactory {
         }
         return make("NONE")
     }
+
+    /// INFO-LINES: tiền tố (đã gập khoảng trắng, viết hoa) của
+    /// dòng thông tin giá/tiết kiệm — xem labelFamily.
+    static let infoLinePrefixes: [String] = [
+        "REGULARPRICE", "REGPRICE", "ORIGINALPRICE", "ORIGPRICE",
+        "RETURNVALUE", "YOUSAVED", "YOUSAVE", "YOURSAVINGS",
+        "TOTALSAVINGS", "SAVINGSVALUE", "TODAYSSAVINGS",
+    ]
 
     /// Dãy ký tự mặt nạ thẻ liên tiếp dài ≥ 6 (*, •, ●) —
     /// dấu hiệu dòng biên lai thanh toán (EMV/tender), dùng
@@ -333,7 +367,8 @@ enum CandidateFactory {
             }
 
             let label = labelFamily(of: line.text, hasMoney: !lineMoney.isEmpty,
-                                    vendorVariants: vendorVariants)
+                                    vendorVariants: vendorVariants,
+                                    moneyTokenCount: lineMoney.count)
             labels.append(label)
 
             // --- Vai trò khả thi theo họ nhãn (§2.6) ---

@@ -275,16 +275,16 @@ final class CameraPreviewView: UIView {
         onTap?(gesture.location(in: self))
     }
 
-    /// Vẽ khung từ 4 góc Vision; stable = khung xanh (điều kiện
-    /// đang khép, sắp tự chụp), chưa ổn định = khung vàng.
+    /// Vẽ khung từ 4 góc ĐÃ ĐỔI sang hệ điểm thiết bị (xem
+    /// ReceiptCameraController.devicePoint); stable = khung xanh
+    /// (điều kiện đang khép, sắp tự chụp), chưa ổn định = vàng.
     func updateQuad(points: [CGPoint]?, stable: Bool) {
         guard let points, points.count == 4 else {
             quadLayer.path = nil
             return
         }
         let path = UIBezierPath()
-        for (index, point) in points.enumerated() {
-            let devicePoint = CGPoint(x: point.x, y: 1 - point.y)
+        for (index, devicePoint) in points.enumerated() {
             let layerPoint = previewLayer.layerPointConverted(
                 fromCaptureDevicePoint: devicePoint)
             if index == 0 { path.move(to: layerPoint) }
@@ -453,6 +453,12 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     private var lastAnalysisAt = Date.distantPast
     private var stableQuad: [CGPoint]?
     private var readySince: Date?
+    /// CAM-AUTO: mốc bắt đầu chuỗi khung ỔN ĐỊNH (chỉ xét độ
+    /// trôi, không xét nét) — đường lùi tự chụp khi phép đo nét
+    /// trên khung xem trước hạ mẫu không đạt ngưỡng (tờ dài nằm
+    /// nhỏ trong khung: chữ chỉ còn 1–2 px ở 640 px).
+    private var steadySince: Date?
+    private var lastCameraLogAt = Date.distantPast
 
     // Sổ sách nét — chỉ chạm trên main.
     private var lastFocusCenter: CGPoint?
@@ -755,6 +761,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         guard let obs = FlatScan.detectDocumentQuad(in: cg) else {
             stableQuad = nil
             readySince = nil
+            steadySince = nil
             DispatchQueue.main.async { [weak self] in
                 self?.updateTracking(quad: nil, stableSeconds: 0)
             }
@@ -762,6 +769,16 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         }
         let corners = [obs.topLeft, obs.topRight,
                        obs.bottomRight, obs.bottomLeft]
+        // CAM-FIX: khung phân tích đã XOAY DỌC (videoRotationAngle
+        // 90 ở connection của videoOutput) nên toạ độ Vision nằm
+        // trong hệ ảnh dọc — phải đổi đúng sang hệ điểm thiết bị
+        // (luôn theo cảm biến nằm ngang) trước khi vẽ khung/đặt
+        // điểm nét. Bản cũ đổi như khung nằm ngang: tráo trục,
+        // khung vẽ thành dải ngang lệch tờ và điểm nét lệch tờ.
+        let bufferRotated = connection.videoRotationAngle == 90
+        let deviceCorners = corners.map {
+            Self.devicePoint(fromVision: $0, bufferRotated: bufferRotated)
+        }
 
         // Độ sắc nét vùng tứ giác trên lưới sáng hạ mẫu, so với
         // ngưỡng cổng chất lượng hiện hành SAU CHUẨN HOÁ — L1
@@ -777,6 +794,8 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         // trong S1S2-DIFF.md cho phần chênh vật liệu nguồn còn
         // chờ cổng đo trên máy thật.
         var sharpOK = false
+        var blurMeasured = -1.0
+        var blurThreshold = 0.0
         if let grid = LuminanceGrid.fromImage(cg) {
             let xs = corners.map { Double($0.x) }
             let ys = corners.map { Double($0.y) }
@@ -790,17 +809,25 @@ final class ReceiptCameraController: NSObject, ObservableObject,
                     * pow(grid.downsampleFactor,
                           thresholds.blurScaleExponent)
                 sharpOK = blur >= thresholds.blurMin
+                blurMeasured = blur
+                blurThreshold = thresholds.blurMin
             }
         }
 
-        // Ổn định: góc lệch so với tứ giác mở cửa sổ <= 0,012
+        // Ổn định: góc lệch so với tứ giác mở cửa sổ <= 0,025
         // thì cửa sổ giữ nguyên; lệch hơn là mở cửa sổ mới.
+        // CAM-AUTO (video anh 2026-12-04, máy cầm tay): ngưỡng cũ
+        // 0,012 (~8 px trên khung 640) nhỏ hơn độ rung tay + độ
+        // nhiễu góc của Vision trên tờ dài — cửa sổ bị mở lại
+        // liên tục và app không bao giờ tự chụp.
         var driftOK = false
+        var driftValue = -1.0
         if let reference = stableQuad {
             let drift = zip(corners, reference).map { current, ref in
                 hypot(Double(current.x - ref.x), Double(current.y - ref.y))
             }.max() ?? 1
-            if drift <= 0.012 { driftOK = true }
+            driftValue = drift
+            if drift <= Self.autoCaptureDriftMax { driftOK = true }
             else { stableQuad = corners }
         } else {
             stableQuad = corners
@@ -812,11 +839,35 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         } else {
             readySince = nil
         }
-        let stableSeconds = readySince.map {
+        if driftOK {
+            if steadySince == nil { steadySince = now }
+        } else {
+            steadySince = nil
+        }
+        var stableSeconds = readySince.map {
             now.timeIntervalSince($0)
         } ?? 0
+        // CAM-AUTO: đường lùi — tờ giữ yên đủ lâu mà phép đo nét
+        // trên khung xem trước vẫn chưa đạt thì vẫn tự chụp; ảnh
+        // TOÀN PHÂN GIẢI sau chụp còn qua kiểm ống kính bẩn/mờ và
+        // cổng chất lượng của bộ đọc như ảnh chụp tay.
+        let steadySeconds = steadySince.map {
+            now.timeIntervalSince($0)
+        } ?? 0
+        if steadySeconds >= Self.autoCaptureSteadyFallback {
+            stableSeconds = max(stableSeconds, 0.9)
+        }
+        if now.timeIntervalSince(lastCameraLogAt) >= 2 {
+            lastCameraLogAt = now
+            DiagLog.log(.app, String(
+                format: "CAMERA: blur=%.4f/%.4f drift=%.4f steady=%.1fs ready=%.1fs focus=%@",
+                blurMeasured, blurThreshold, driftValue, steadySeconds,
+                stableSeconds,
+                (focusSettled || device?.isAdjustingFocus == false)
+                    ? "yên" : "đang nét"))
+        }
         DispatchQueue.main.async { [weak self] in
-            self?.updateTracking(quad: corners,
+            self?.updateTracking(quad: deviceCorners,
                                  stableSeconds: stableSeconds)
         }
     }
@@ -825,6 +876,26 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     /// nhật trạng thái, bám điểm nét theo tâm tứ giác, và TỰ
     /// CHỤP khi cửa sổ điều kiện đã đủ ~0,9 giây + máy đã hết
     /// đang lấy nét.
+    /// CAM-FIX: điểm Vision (chuẩn hoá, gốc DƯỚI-trái, trên khung
+    /// phân tích) -> điểm thiết bị AVFoundation (chuẩn hoá, gốc
+    /// trên-trái theo cảm biến nằm ngang). Khung dọc (xoay 90°,
+    /// camera sau): điểm dọc gốc-trên (u, v) = (x, 1 - y) ứng với
+    /// điểm thiết bị (v, 1 - u) — đúng công thức chạm-để-lấy-nét
+    /// ở chế độ dọc của Apple. Khung chưa xoay: (x, 1 - y) như cũ.
+    /// CAM-AUTO: độ trôi góc tối đa (hệ chuẩn hoá) để coi là
+    /// đang giữ yên, và số giây giữ yên để tự chụp khi phép đo
+    /// nét trên khung xem trước không đạt.
+    static let autoCaptureDriftMax = 0.025
+    static let autoCaptureSteadyFallback = 1.8
+
+    static func devicePoint(fromVision p: CGPoint,
+                            bufferRotated: Bool) -> CGPoint {
+        bufferRotated
+            ? CGPoint(x: 1 - p.y, y: 1 - p.x)
+            : CGPoint(x: p.x, y: 1 - p.y)
+    }
+
+    /// `quad` ở hệ điểm thiết bị (đã đổi ở captureOutput).
     private func updateTracking(quad: [CGPoint]?, stableSeconds: Double) {
         guard unavailableMessage == nil, phase != .paused else { return }
         onQuadOverlayUpdate?(quad, stableSeconds > 0)
@@ -838,7 +909,19 @@ final class ReceiptCameraController: NSObject, ObservableObject,
                   ? "Giữ yên… đủ nét là app tự chụp."
                   : "Đã thấy hoá đơn — giữ yên máy, đủ nét app tự chụp.")
         updateFocusPoint(for: quad)
-        if stableSeconds >= 0.9, focusSettled, !isCaptureBusy {
+        // CAM-FOCUS (video anh 15:54, bản 21: khung xanh + "Giữ
+        // yên…" suốt ~5 giây mà không chụp): cờ focusSettled chỉ
+        // đổi qua KVO KHÔNG .initial — máy nét xong TRƯỚC khi
+        // đăng ký (hoặc không săn nét lại sau đó) thì cờ kẹt
+        // false mãi và tự chụp không bao giờ bắn. Hỏi thẳng
+        // trạng thái hiện tại của thiết bị làm nguồn chính.
+        // Log thật của anh (bản 21, 2026-12-04 22:05): blur 0,05–0,07
+        // (ngưỡng 0,008), giữ yên tới 3,8 s mà MỌI dòng đều ghi
+        // "đang nét". Lớp an toàn: đủ nét + giữ yên liên tục >= 2 s
+        // thì không chờ cờ nét nữa.
+        let focusReady = focusSettled || device?.isAdjustingFocus == false
+            || stableSeconds >= 2.0
+        if stableSeconds >= 0.9, focusReady, !isCaptureBusy {
             capturePhoto()
         }
     }
@@ -846,23 +929,20 @@ final class ReceiptCameraController: NSObject, ObservableObject,
     /// Điểm nét/điểm sáng bám tâm tứ giác hoá đơn: đổi hệ
     /// Vision -> điểm thiết bị -> điểm lớp xem trước -> điểm
     /// quan tâm của thiết bị (đúng chuỗi đổi hệ AVFoundation).
-    /// Chỉ đặt lại khi tâm đã dịch > 0,02 để camera khỏi "săn"
+    /// Chỉ đặt lại khi tâm đã dịch > 0,06 để camera khỏi "săn"
     /// nét liên tục; điểm anh chạm tay thắng trong ~2,5 giây.
     private func updateFocusPoint(for quad: [CGPoint]) {
         if Date() < userFocusOverrideUntil { return }
         let cx = quad.reduce(0.0) { $0 + Double($1.x) } / 4
         let cy = quad.reduce(0.0) { $0 + Double($1.y) } / 4
         if let last = lastFocusCenter,
-           hypot(cx - Double(last.x), cy - Double(last.y)) < 0.02 {
+           hypot(cx - Double(last.x), cy - Double(last.y)) < 0.06 {
             return
         }
         lastFocusCenter = CGPoint(x: cx, y: cy)
-        guard let layer = previewLayer else { return }
-        let devicePoint = CGPoint(x: cx, y: 1 - cy)
-        let layerPoint = layer.layerPointConverted(
-            fromCaptureDevicePoint: devicePoint)
-        let poi = layer.captureDevicePointConverted(fromLayerPoint: layerPoint)
-        setFocusPOI(poi)
+        // CAM-FIX: quad đã ở hệ điểm thiết bị — tâm của nó CHÍNH
+        // là điểm quan tâm (focus/exposure POI dùng cùng hệ này).
+        setFocusPOI(CGPoint(x: cx, y: cy))
     }
 
     private func setFocusPOI(_ poi: CGPoint) {
@@ -1012,6 +1092,7 @@ final class ReceiptCameraController: NSObject, ObservableObject,
         analysisQueue.async { [weak self] in
             self?.stableQuad = nil
             self?.readySince = nil
+            self?.steadySince = nil
         }
     }
 
