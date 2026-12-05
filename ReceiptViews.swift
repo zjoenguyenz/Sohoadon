@@ -42,9 +42,9 @@ struct ClassificationBadge: View {
 /// gốc (từ PDF)"; mọi đường ảnh -> "Văn bản OCR gốc". Một helper dùng
 /// chung cho Kiểm Lại (theo draft) và Chi Tiết (theo bản ghi đã lưu).
 func rawTextTitle(sourceType: SourceType, isPDFTextLayer: Bool) -> String {
-    if isPDFTextLayer { return "Văn bản trong PDF" }
-    if sourceType == .pdfImport { return "Văn bản OCR gốc (từ PDF)" }
-    return "Văn bản OCR gốc"
+    if isPDFTextLayer { return L("Văn bản trong PDF") }
+    if sourceType == .pdfImport { return L("Văn bản OCR gốc (từ PDF)") }
+    return L("Văn bản OCR gốc")
 }
 
 struct RawTextDisclosure: View {
@@ -52,7 +52,7 @@ struct RawTextDisclosure: View {
     var title: String = "Văn bản OCR gốc"
 
     var body: some View {
-        DisclosureGroup(title) {
+        DisclosureGroup(L(title)) {
             Text(text)
                 .font(.caption.monospaced())
                 .textSelection(.enabled)
@@ -112,11 +112,11 @@ let currentParserVersion = ReadCoreVersion.parserVersion
 func vendorSourceText(_ source: String?) -> String? {
     switch source {
     case "tier1-exact":
-        return "Nguồn tên tiệm: khớp tên in trên hoá đơn."
+        return L("Nguồn tên tiệm: khớp tên in trên hoá đơn.")
     case "tier1-fuzzy":
-        return "Nguồn tên tiệm: khớp mờ tên in trên hoá đơn — anh kiểm tra giúp."
+        return L("Nguồn tên tiệm: khớp mờ tên in trên hoá đơn — anh kiểm tra giúp.")
     case "tier2-anchor":
-        return "Nguồn tên tiệm: nhận qua địa chỉ/số điện thoại — anh kiểm tra giúp."
+        return L("Nguồn tên tiệm: nhận qua địa chỉ/số điện thoại — anh kiểm tra giúp.")
     default:
         return nil
     }
@@ -131,15 +131,15 @@ func provenanceCaption(_ provenance: FieldProvenance) -> String? {
     case "read":
         return nil
     case "inferred":
-        return "Số này do đối chiếu số học suy ra (kênh \(provenance.detail ?? "?")) — anh kiểm tra giúp."
+        return LF("Số này do đối chiếu số học suy ra (kênh %@) — anh kiểm tra giúp.", provenance.detail ?? "?")
     case "roiRecovered":
-        return "Số này khôi phục nhờ đọc lại vùng ảnh (vòng \(provenance.detail ?? "?"))."
+        return LF("Số này khôi phục nhờ đọc lại vùng ảnh (vòng %@).", provenance.detail ?? "?")
     case "domainCorrected":
-        return "Chữ đã sửa theo từ điển lĩnh vực (bản \(provenance.detail ?? "?")) — chỉ sửa chữ, không sửa số."
+        return LF("Chữ đã sửa theo từ điển lĩnh vực (bản %@) — chỉ sửa chữ, không sửa số.", provenance.detail ?? "?")
     case "anchored":
-        return "Số này là neo số học của tờ."
+        return L("Số này là neo số học của tờ.")
     default:
-        return "Nguồn gốc số: \(provenance.kind)."
+        return LF("Nguồn gốc số: %@.", provenance.kind)
     }
 }
 
@@ -187,7 +187,7 @@ struct BusinessPurposeField: View {
         Picker("Mục đích business", selection: selection) {
             Text("— Chọn mục đích —").tag("")
             ForEach(Self.options, id: \.self) { option in
-                Text(option).tag(option)
+                Text(L(option)).tag(option)
             }
             Text("Tự ghi…").tag("__custom__")
         }
@@ -240,6 +240,67 @@ func receiptFlags(_ receipt: Receipt) -> [String] {
         hasOriginalImage: receiptHasOriginalImage(receipt),
         // P2-0 mục 19: màn đã lưu luôn CÓ tên tiệm để phán.
         vendor: receipt.vendor))
+}
+
+/// L10N: mẫu dịch cho các câu CÓ THAM SỐ do tầng thuần sinh ra (cờ
+/// của ReceiptLogic, cảnh báo của bộ đọc ở Parser/ReadPipeline). Các
+/// file đó do harness biên dịch nên không gọi L() — dịch ở tầng hiển
+/// thị: câu khớp mẫu nào thì tách lại tham số rồi điền vào bản dịch
+/// của mẫu đó. Mẫu viết theo cú pháp String(format:) (`%@`, `%%`).
+private let logicMessageTemplates: [String] = [
+    "Tổng các món (%@) khác subtotal (%@)",
+    "Đối chiếu: tổng các món (%@) khác subtotal (%@) — có thể đọc sót hoặc sai món.",
+    "Đối chiếu: subtotal + thuế (%@) khác tổng tiền (%@).",
+    "Số lượng: đọc được %@ món, hoá đơn ghi %@ món.",
+    "Đuôi thẻ %@ nằm trên dòng bị gộp với dòng tổng (đọc không sạch) — bắt buộc kiểm tra lại với giấy để phân loại đúng.",
+    "Đuôi thẻ %@ độ tin cậy THẤP — bắt buộc kiểm tra lại với giấy để phân loại đúng.",
+    "Chưa rõ tiệm — gợi ý từ món đặc trưng: %@ (chưa tự điền).",
+    "Trọng tài khối tổng: có %@ cách khép sổ khác nhau — trường tranh chấp để trống, anh kiểm tra giúp.",
+    "Ngày: có %@ ngày khác nhau trên tờ — app lấy ngày in đầu tiên, anh kiểm tra giúp.",
+    "Khối món chưa khép: tổng tiền món lệch tạm tính %@ xu (δ1) — thâm hụt nằm ở khối món.",
+    "Thuế %@ chỉ suy từ VỊ TRÍ trên tờ — tờ không in nhãn hay %% thuế nào. Chưa chắc: anh kiểm lại với giấy giúp.",
+]
+
+/// L10N: hiển thị một cờ (ReceiptLogic) hoặc cảnh báo bộ đọc theo
+/// ngôn ngữ đang chọn. Câu cố định -> L(); câu có tham số -> khớp
+/// mẫu ở trên. Không khớp gì -> trả nguyên văn (không bao giờ rỗng).
+func logicText(_ message: String) -> String {
+    for template in logicMessageTemplates {
+        let literal = template.replacingOccurrences(of: "%%", with: "%")
+        let parts = literal.components(separatedBy: "%@")
+        guard parts.count > 1 else { continue }
+        var pattern = "^"
+        for (i, part) in parts.enumerated() {
+            pattern += NSRegularExpression.escapedPattern(for: part)
+            if i < parts.count - 1 { pattern += "(.+?)" }
+        }
+        pattern += "$"
+        guard let regex = try? NSRegularExpression(
+                pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let match = regex.firstMatch(
+                in: message,
+                range: NSRange(message.startIndex..., in: message))
+        else { continue }
+        var args: [CVarArg] = []
+        for i in 1..<match.numberOfRanges {
+            guard let r = Range(match.range(at: i), in: message) else { break }
+            args.append(String(message[r]))
+        }
+        guard args.count == parts.count - 1 else { continue }
+        return String(format: L(template), locale: Locale.current, arguments: args)
+    }
+    return L(message)
+}
+
+/// L10N: giá trị một dòng nhật ký hồ sơ (AuditTrail ở ReceiptLogic,
+/// không gọi L) — dòng "Anh nhập / sửa tay" là danh sách tên trường
+/// nối bằng ", " nên dịch từng tên; dòng khác dịch nguyên giá trị
+/// (ngày/tên file/mã không có bản dịch -> giữ nguyên).
+func auditRowValueText(_ row: AuditTrail.Row) -> String {
+    if row.label == "Anh nhập / sửa tay" {
+        return row.value.components(separatedBy: ", ").map { L($0) }.joined(separator: ", ")
+    }
+    return L(row.value)
 }
 
 /// P2-0 (C-7/C-8): suy lại trạng thái duyệt từ bộ cờ trên số
@@ -301,14 +362,14 @@ struct ReceiptRowView: View {
                     .frame(width: 46, height: 58)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(receipt.vendor.isEmpty ? "(Chưa rõ tiệm)" : receipt.vendor)
+                Text(receipt.vendor.isEmpty ? L("(Chưa rõ tiệm)") : receipt.vendor)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
                 HStack(spacing: 4) {
                     Text(receipt.date, format: .dateTime.day().month().year())
                     if !receipt.category.isEmpty {
                         Text("·")
-                        Text(receipt.category)
+                        Text(L(receipt.category))
                             .lineLimit(1)
                     }
                 }
@@ -317,15 +378,15 @@ struct ReceiptRowView: View {
                 HStack(spacing: 6) {
                     ClassificationBadge(kind: receipt.classification, cardLast4: receipt.cardLast4)
                     if receipt.status == .needsReview {
-                        StatusChip(text: "CHỜ DUYỆT", color: DS.warning)
+                        StatusChip(text: L("CHỜ DUYỆT"), color: DS.warning)
                     }
                     // P2-0 (mục nối duplicateOf): bản trùng
                     // hiện dấu riêng, KHÔNG chỉ im lặng biến
                     // khỏi tổng.
                     if receipt.duplicateOfStableID != nil {
-                        StatusChip(text: "TRÙNG — LOẠI KHỎI TỔNG", color: .gray)
+                        StatusChip(text: L("TRÙNG — LOẠI KHỎI TỔNG"), color: .gray)
                     } else if hasDuplicates {
-                        StatusChip(text: "CÓ BẢN TRÙNG", color: .gray)
+                        StatusChip(text: L("CÓ BẢN TRÙNG"), color: .gray)
                     }
                 }
             }
@@ -381,7 +442,7 @@ struct ReceiptListView: View {
             }
             .map { comps in
                 let items = (grouped[comps] ?? []).sorted { $0.date > $1.date }
-                let title = "Tháng \(comps.month ?? 0)/\(comps.year ?? 0)"
+                let title = LF("Tháng %ld/%ld", comps.month ?? 0, comps.year ?? 0)
                 let key = "\(comps.year ?? 0)-\(comps.month ?? 0)"
                 return (key: key, title: title, items: items)
             }
@@ -422,7 +483,7 @@ struct ReceiptListView: View {
                 // Running total của đúng tập đang lọc/tìm (chuẩn Copilot Money).
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Tổng \(filtered.count) hoá đơn đang hiện")
+                        Text(LF("Tổng %ld hoá đơn đang hiện", filtered.count))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         HStack(spacing: 14) {
@@ -434,12 +495,12 @@ struct ReceiptListView: View {
                         .font(.callout.weight(.semibold))
                         .monospacedDigit()
                         if sum(of: .unknown, in: filtered) != 0 {
-                            Text("Chưa rõ: \(formatMoney(cents: sum(of: .unknown, in: filtered)))")
+                            Text(LF("Chưa rõ: %@", formatMoney(cents: sum(of: .unknown, in: filtered))))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         if pendingSum(in: filtered) != 0 {
-                            Text("Đang chờ duyệt: \(formatMoney(cents: pendingSum(in: filtered))) — chưa tính vào tổng chính thức ở trên")
+                            Text(LF("Đang chờ duyệt: %@ — chưa tính vào tổng chính thức ở trên", formatMoney(cents: pendingSum(in: filtered))))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -473,13 +534,13 @@ struct ReceiptListView: View {
                         Image(systemName: onlyNeedsReview ? "checkmark.circle" : "doc.text.magnifyingglass")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
-                        Text(onlyNeedsReview ? "Đã phân loại xong hết ✓" : "Chưa có hoá đơn nào khớp")
+                        Text(onlyNeedsReview ? L("Đã phân loại xong hết ✓") : L("Chưa có hoá đơn nào khớp"))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
-            .navigationTitle(onlyNeedsReview ? "Hộp Chờ Duyệt" : "Hoá Đơn")
+            .navigationTitle(onlyNeedsReview ? L("Hộp Chờ Duyệt") : L("Hoá Đơn"))
             .dsListBackground()
             .searchable(text: $searchText, prompt: "Tìm tiệm, món, mục…")
             .toolbar {
@@ -641,7 +702,7 @@ struct ReceiptDetailView: View {
                                            startPoint: .center, endPoint: .bottom)
                             HStack(alignment: .bottom, spacing: DS.spaceM) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(receipt.vendor.isEmpty ? "(Chưa rõ tiệm)" : receipt.vendor)
+                                    Text(receipt.vendor.isEmpty ? L("(Chưa rõ tiệm)") : receipt.vendor)
                                         .font(.title3.weight(.bold))
                                         .foregroundStyle(.white)
                                         .lineLimit(2)
@@ -661,7 +722,7 @@ struct ReceiptDetailView: View {
                     } else {
                         VStack(spacing: DS.spaceS) {
                             VendorMonogram(vendor: receipt.vendor.isEmpty ? "?" : receipt.vendor, size: 56)
-                            Text(receipt.vendor.isEmpty ? "(Chưa rõ tiệm)" : receipt.vendor)
+                            Text(receipt.vendor.isEmpty ? L("(Chưa rõ tiệm)") : receipt.vendor)
                                 .font(.title3.weight(.bold))
                                 .multilineTextAlignment(.center)
                                 .lineLimit(2)
@@ -678,12 +739,12 @@ struct ReceiptDetailView: View {
                     HStack(spacing: 6) {
                         ClassificationBadge(kind: receipt.classification, cardLast4: receipt.cardLast4)
                         if receipt.status == .needsReview {
-                            StatusChip(text: "CHỜ DUYỆT", color: DS.warning)
+                            StatusChip(text: L("CHỜ DUYỆT"), color: DS.warning)
                         } else {
-                            StatusChip(text: "ĐÃ DUYỆT", color: DS.brand)
+                            StatusChip(text: L("ĐÃ DUYỆT"), color: DS.brand)
                         }
                         if receipt.totalConfidence > 0 {
-                            StatusChip(text: "ĐỘ TIN CẬY \(Int((receipt.totalConfidence * 100).rounded()))%", color: DS.brand)
+                            StatusChip(text: LF("ĐỘ TIN CẬY %ld%%", Int((receipt.totalConfidence * 100).rounded())), color: DS.brand)
                         }
                     }
                 }
@@ -771,7 +832,7 @@ struct ReceiptDetailView: View {
                                 // "NẠP FILE:" ở presenter).
                             },
                             onFailure: { error in
-                                reattachError = "Không nạp được file: \(error.localizedDescription)"
+                                reattachError = LF("Không nạp được file: %@", error.localizedDescription)
                             },
                             allowsMultiple: false)
                     } label: {
@@ -871,7 +932,7 @@ struct ReceiptDetailView: View {
                                    value: "\(Int((receipt.dateConfidence * 100).rounded()))%")
                 }
                 if let last4 = receipt.cardLast4 {
-                    LabeledContent("Thẻ", value: "\(receipt.cardBrand ?? "Thẻ") •• \(last4)")
+                    LabeledContent("Thẻ", value: "\(receipt.cardBrand ?? L("Thẻ")) •• \(last4)")
                 }
                 if let key = receipt.dedupeKey {
                     LabeledContent("Mã chống trùng") {
@@ -882,10 +943,10 @@ struct ReceiptDetailView: View {
                 // hiện rõ ở Chi Tiết, hai chiều.
                 if let original = duplicateOriginal {
                     LabeledContent("Bản trùng của tờ") {
-                        Text("\(original.vendor.isEmpty ? "(Chưa rõ tiệm)" : original.vendor) — \(original.date.formatted(date: .abbreviated, time: .omitted))")
+                        Text("\(original.vendor.isEmpty ? L("(Chưa rõ tiệm)") : original.vendor) — \(original.date.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption)
                     }
-                    LabeledContent("Tính vào tổng", value: "Không — đã loại khỏi tổng")
+                    LabeledContent("Tính vào tổng", value: L("Không — đã loại khỏi tổng"))
                     // A11(iv): so sánh hai tờ cạnh nhau — CHỈ XEM.
                     NavigationLink {
                         DuplicateCompareView(left: receipt, leftTitle: "Tờ này",
@@ -896,14 +957,14 @@ struct ReceiptDetailView: View {
                 }
                 if !duplicateCopies.isEmpty {
                     LabeledContent("Bản trùng của tờ này",
-                                   value: "\(duplicateCopies.count) bản — đã loại khỏi tổng")
+                                   value: LF("%ld bản — đã loại khỏi tổng", duplicateCopies.count))
                     // A11(iv): mỗi bản trùng một lối so sánh — CHỈ XEM.
                     ForEach(duplicateCopies) { copy in
                         NavigationLink {
                             DuplicateCompareView(left: receipt, leftTitle: "Tờ này",
                                                  right: copy, rightTitle: "Bản trùng")
                         } label: {
-                            Label("So sánh với bản trùng — \(copy.date.formatted(date: .abbreviated, time: .omitted))",
+                            Label(LF("So sánh với bản trùng — %@", copy.date.formatted(date: .abbreviated, time: .omitted)),
                                   systemImage: "rectangle.split.2x1")
                         }
                     }
@@ -920,7 +981,7 @@ struct ReceiptDetailView: View {
                     Button { reparseReceipt() } label: {
                         Label("Đọc lại bằng bộ đọc hiện tại", systemImage: "arrow.clockwise")
                     }
-                    Text("Tờ này do \(receipt.parserVersion.isEmpty ? "bộ đọc đời đầu" : "bộ đọc \(receipt.parserVersion)") sinh ra; bộ đọc hiện tại là \(currentParserVersion). Đọc lại chạy bộ đọc hiện tại trên văn bản đã lưu và cập nhật số tại chỗ. Phân loại anh đã chọn và ghi chú mục đích được giữ nguyên.")
+                    Text(LF("Tờ này do %@ sinh ra; bộ đọc hiện tại là %@. Đọc lại chạy bộ đọc hiện tại trên văn bản đã lưu và cập nhật số tại chỗ. Phân loại anh đã chọn và ghi chú mục đích được giữ nguyên.", receipt.parserVersion.isEmpty ? L("bộ đọc đời đầu") : LF("bộ đọc %@", receipt.parserVersion), currentParserVersion))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if reparsedNote {
@@ -984,7 +1045,7 @@ struct ReceiptDetailView: View {
             Section("Nhật ký hồ sơ") {
                 ForEach(AuditTrail.rows(
                     createdAt: receipt.createdAt,
-                    sourceLabel: AuditTrail.sourceLabel(receipt.sourceTypeRaw),
+                    sourceLabel: L(AuditTrail.sourceLabel(receipt.sourceTypeRaw)),
                     sourceFileName: receipt.sourceFileName,
                     parserVersion: receipt.parserVersion,
                     isReviewed: receipt.status == .reviewed,
@@ -993,8 +1054,8 @@ struct ReceiptDetailView: View {
                     duplicateOfStableID: receipt.duplicateOfStableID,
                     formatDate: { $0.formatted(date: .abbreviated, time: .shortened) }),
                         id: \.label) { row in
-                    LabeledContent(row.label) {
-                        Text(row.value)
+                    LabeledContent(L(row.label)) {
+                        Text(auditRowValueText(row))
                             .font(.caption).foregroundStyle(.secondary)
                             .multilineTextAlignment(.trailing)
                     }
@@ -1017,7 +1078,7 @@ struct ReceiptDetailView: View {
             if !flags.isEmpty {
                 Section("Cần kiểm lại") {
                     ForEach(flags, id: \.self) { flag in
-                        Label(flag, systemImage: "exclamationmark.triangle.fill")
+                        Label(logicText(flag), systemImage: "exclamationmark.triangle.fill")
                             .font(.callout)
                             .foregroundStyle(.orange)
                         // L-2026-11-13-20: cờ thiếu mục đích phải TỰ
@@ -1050,7 +1111,7 @@ struct ReceiptDetailView: View {
             Section("Phân loại") {
                 ClassificationBadge(kind: receipt.classification, cardLast4: receipt.cardLast4)
                 if !receipt.classificationReason.isEmpty {
-                    Text(receipt.classificationReason)
+                    Text(L(receipt.classificationReason))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -1069,7 +1130,7 @@ struct ReceiptDetailView: View {
                 .pickerStyle(.segmented)
                 Picker("Mục", selection: $selectedCategory) {
                     ForEach(categoryOptions, id: \.self) { option in
-                        Text(option).tag(option)
+                        Text(L(option)).tag(option)
                     }
                 }
                 if selectedKind == .business {
@@ -1085,12 +1146,12 @@ struct ReceiptDetailView: View {
             }
 
             if !receipt.items.isEmpty {
-                Section("Từng món (\(receipt.items.count))") {
+                Section(LF("Từng món (%ld)", receipt.items.count)) {
                     ForEach(receipt.items.sorted { $0.sortIndex < $1.sortIndex }) { item in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name).font(.callout)
-                                Text("SL \(item.qty)" + (item.taxFlag.map { " · cờ \($0)" } ?? ""))
+                                Text(LF("SL %ld", item.qty) + (item.taxFlag.map { LF(" · cờ %@", $0) } ?? ""))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -1128,7 +1189,7 @@ struct ReceiptDetailView: View {
                         } label: {
                             Label("Duyệt kèm cờ — anh xác nhận đã kiểm", systemImage: "checkmark.circle.fill")
                         }
-                        Text("Tờ còn cờ: \(confirmFlags.joined(separator: "; ")). Bấm duyệt sẽ hỏi anh xác nhận đã tự kiểm với giấy; các cờ vẫn hiện nguyên để accountant thấy.")
+                        Text(LF("Tờ còn cờ: %@. Bấm duyệt sẽ hỏi anh xác nhận đã tự kiểm với giấy; các cờ vẫn hiện nguyên để accountant thấy.", confirmFlags.map(logicText).joined(separator: "; ")))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     case .blockedByMissingImage(let allFlags):
@@ -1136,7 +1197,7 @@ struct ReceiptDetailView: View {
                             Label("Duyệt — đã kiểm, cho vào sổ chính thức", systemImage: "checkmark.circle.fill")
                         }
                         .disabled(true)
-                        Text("Chưa duyệt được — tờ đang thiếu ảnh gốc, là bằng chứng bắt buộc phải có. Anh gắn lại ảnh ở mục \"Ảnh gốc\" phía trên (chọn từ thư viện ảnh / Files, hoặc chụp lại bản gốc) — gắn xong nút duyệt mở ngay. Cờ đang có: \(allFlags.joined(separator: "; ")).")
+                        Text(LF("Chưa duyệt được — tờ đang thiếu ảnh gốc, là bằng chứng bắt buộc phải có. Anh gắn lại ảnh ở mục \"Ảnh gốc\" phía trên (chọn từ thư viện ảnh / Files, hoặc chụp lại bản gốc) — gắn xong nút duyệt mở ngay. Cờ đang có: %@.", allFlags.map(logicText).joined(separator: "; ")))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -1173,7 +1234,7 @@ struct ReceiptDetailView: View {
             }
             Button("Chưa — để kiểm lại", role: .cancel) {}
         } message: {
-            Text("Tờ còn các cờ: \(pendingConfirmFlags.joined(separator: "; ")). Duyệt kèm cờ ghi dấu anh đã tự xác nhận; các cờ vẫn hiện nguyên để accountant thấy.")
+            Text(LF("Tờ còn các cờ: %@. Duyệt kèm cờ ghi dấu anh đã tự xác nhận; các cờ vẫn hiện nguyên để accountant thấy.", pendingConfirmFlags.map(logicText).joined(separator: "; ")))
         }
         .confirmationDialog("Xoá hẳn hoá đơn này và ảnh gốc?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("Xoá", role: .destructive) {
@@ -1243,7 +1304,7 @@ struct ReceiptDetailView: View {
                     dismiss()
                 } else {
                     modelContext.rollback()
-                    saveError = "Xoá chưa thành công — hoá đơn và ảnh gốc vẫn còn nguyên. Anh thử lại giúp."
+                    saveError = L("Xoá chưa thành công — hoá đơn và ảnh gốc vẫn còn nguyên. Anh thử lại giúp.")
                 }
             }
             Button("Huỷ", role: .cancel) {}
@@ -1261,7 +1322,7 @@ struct ReceiptDetailView: View {
                    let image = UIImage(data: data) {
                     attachReattachedImage(image)
                 } else {
-                    reattachError = "Không mở được ảnh đã chọn."
+                    reattachError = L("Không mở được ảnh đã chọn.")
                 }
                 reattachPickerItem = nil
             }
@@ -1278,7 +1339,7 @@ struct ReceiptDetailView: View {
                 onCancel: { showRescanCamera = false },
                 onError: { error in
                     showRescanCamera = false
-                    rescanError = "Quét thất bại: \(error.localizedDescription)"
+                    rescanError = LF("Quét thất bại: %@", error.localizedDescription)
                 }
             )
             .ignoresSafeArea()
@@ -1312,7 +1373,7 @@ struct ReceiptDetailView: View {
             // P2-1: bằng chứng vừa đổi — kích lượt đồng bộ Drive.
             DriveSync.requestSync(using: modelContext)
         } else {
-            reattachError = "Ảnh đã lưu vào máy nhưng ghi nhận vào hoá đơn không thành công — anh thử gắn lại giúp."
+            reattachError = L("Ảnh đã lưu vào máy nhưng ghi nhận vào hoá đơn không thành công — anh thử gắn lại giúp.")
         }
     }
 
@@ -1321,7 +1382,7 @@ struct ReceiptDetailView: View {
     /// lỗi thật, không gán tên file ma vào bản ghi.
     private func attachReattachedImage(_ image: UIImage) {
         guard let name = ImageStore.saveJPEG(image) else {
-            reattachError = "Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp."
+            reattachError = L("Không lưu được ảnh gốc vào máy — anh kiểm tra dung lượng trống giúp.")
             return
         }
         attachReattachedOriginal(named: name)
@@ -1336,19 +1397,19 @@ struct ReceiptDetailView: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url) else {
-            reattachError = "Không đọc được file \(url.lastPathComponent)."
+            reattachError = LF("Không đọc được file %@.", url.lastPathComponent)
             return
         }
         if url.pathExtension.lowercased() == "pdf" {
             guard let name = ImageStore.saveFile(data: data, fileExtension: "pdf") else {
-                reattachError = "Không lưu được file PDF gốc vào máy — anh kiểm tra dung lượng trống giúp."
+                reattachError = L("Không lưu được file PDF gốc vào máy — anh kiểm tra dung lượng trống giúp.")
                 return
             }
             attachReattachedOriginal(named: name)
         } else if let image = UIImage(data: data) {
             attachReattachedImage(image)
         } else {
-            reattachError = "File \(url.lastPathComponent) không phải PDF hay ảnh đọc được."
+            reattachError = LF("File %@ không phải PDF hay ảnh đọc được.", url.lastPathComponent)
         }
     }
 
@@ -1368,14 +1429,14 @@ struct ReceiptDetailView: View {
     //   bộ bằng chứng nửa vời.
     private func applyRescannedOriginal(scan: VNDocumentCameraScan) {
         guard scan.pageCount > 0 else {
-            rescanError = "Chưa chụp được trang nào — anh thử lại giúp."
+            rescanError = L("Chưa chụp được trang nào — anh thử lại giúp.")
             return
         }
         var newNames: [String] = []
         for page in 0..<scan.pageCount {
             guard let name = ImageStore.saveJPEG(scan.imageOfPage(at: page), quality: 0.9) else {
                 for saved in newNames { ImageStore.delete(fileName: saved) }
-                rescanError = "Không lưu được bản quét vào máy — anh kiểm tra dung lượng trống giúp."
+                rescanError = L("Không lưu được bản quét vào máy — anh kiểm tra dung lượng trống giúp.")
                 return
             }
             newNames.append(name)
@@ -1412,7 +1473,7 @@ struct ReceiptDetailView: View {
                 }
             }
         } else {
-            rescanError = "Bản quét đã lưu vào máy nhưng ghi nhận vào hoá đơn không thành công — anh thử lại giúp."
+            rescanError = L("Bản quét đã lưu vào máy nhưng ghi nhận vào hoá đơn không thành công — anh thử lại giúp.")
         }
     }
 
@@ -1499,7 +1560,7 @@ struct ReceiptDetailView: View {
             receipt.status = oldStatus
             receipt.confirmedWithFlag = oldConfirmed
             receipt.reviewedAt = oldReviewedAt
-            saveError = "Duyệt chưa lưu được — trên máy tờ này vẫn đang chờ duyệt. Anh thử lại giúp."
+            saveError = L("Duyệt chưa lưu được — trên máy tờ này vẫn đang chờ duyệt. Anh thử lại giúp.")
         }
     }
 
@@ -1723,7 +1784,7 @@ struct ReceiptDetailView: View {
             reparsedNote = true
             saveError = nil
         } else {
-            saveError = "Đọc lại xong nhưng LƯU không thành công — số trên máy vẫn là số cũ. Anh bấm Đọc lại lần nữa giúp."
+            saveError = L("Đọc lại xong nhưng LƯU không thành công — số trên máy vẫn là số cũ. Anh bấm Đọc lại lần nữa giúp.")
         }
     }
 
@@ -1792,7 +1853,7 @@ struct ReceiptDetailView: View {
             DriveSync.requestSync(using: modelContext)
         } else {
             savedNote = false
-            saveError = "Lưu thay đổi không thành công — số trên máy chưa đổi. Anh bấm Lưu lại giúp."
+            saveError = L("Lưu thay đổi không thành công — số trên máy chưa đổi. Anh bấm Lưu lại giúp.")
         }
     }
 }
@@ -1980,18 +2041,18 @@ struct ReviewView: View {
     private var ledgerVerdict: (closed: Bool, text: String) {
         let r = draft.result
         guard let subtotal = r.subtotalCents, let total = r.totalCents else {
-            return (false, "Chưa đủ số để khớp sổ — thiếu tạm tính hoặc tổng, anh kiểm tra giúp.")
+            return (false, L("Chưa đủ số để khớp sổ — thiếu tạm tính hoặc tổng, anh kiểm tra giúp."))
         }
         let itemsSum = r.items.reduce(0) { $0 + ($1.amountCents ?? 0) }
         let itemsOK = abs(itemsSum - subtotal) <= 2
         let totalOK = abs(subtotal + r.taxTotalCents - total) <= 2
         if itemsOK && totalOK {
-            return (true, "Sổ khớp — \(r.items.count) dòng món cộng đúng tạm tính; tạm tính + thuế = tổng.")
+            return (true, LF("Sổ khớp — %ld dòng món cộng đúng tạm tính; tạm tính + thuế = tổng.", r.items.count))
         }
         var reasons: [String] = []
-        if !itemsOK { reasons.append("tổng các món lệch tạm tính \(formatMoney(cents: abs(itemsSum - subtotal)))") }
-        if !totalOK { reasons.append("tạm tính + thuế lệch tổng \(formatMoney(cents: abs(subtotal + r.taxTotalCents - total)))") }
-        return (false, "Sổ chưa khớp: " + reasons.joined(separator: "; ") + " — anh kiểm tra các trường bên dưới giúp em.")
+        if !itemsOK { reasons.append(LF("tổng các món lệch tạm tính %@", formatMoney(cents: abs(itemsSum - subtotal)))) }
+        if !totalOK { reasons.append(LF("tạm tính + thuế lệch tổng %@", formatMoney(cents: abs(subtotal + r.taxTotalCents - total)))) }
+        return (false, LF("Sổ chưa khớp: %@ — anh kiểm tra các trường bên dưới giúp em.", reasons.joined(separator: "; ")))
     }
 
     private var ledgerBanner: some View {
@@ -2028,7 +2089,7 @@ struct ReviewView: View {
 
     /// A11(iii): chú thích dưới trường tin cậy thấp (chữ DESIGN-AUDIT §4.7).
     private func lowConfidenceCaption(_ text: String) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
+        Label(L(text), systemImage: "exclamationmark.triangle.fill")
             .font(.caption)
             .foregroundStyle(DS.warning)
     }
@@ -2087,7 +2148,7 @@ struct ReviewView: View {
                 if !visibleWarnings.isEmpty {
                     Section("Anh kiểm tra giúp") {
                         ForEach(visibleWarnings, id: \.self) { warning in
-                            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            Label(logicText(warning), systemImage: "exclamationmark.triangle.fill")
                                 .font(.callout)
                                 .foregroundStyle(.orange)
                         }
@@ -2119,7 +2180,7 @@ struct ReviewView: View {
                                 id: \.offset) { _, solution in
                             ForEach(Array(solution.enumerated()),
                                     id: \.offset) { _, fix in
-                                Text("Món #\(fix.itemIndex + 1): \(fix.field.rawValue) \(fix.oldValue.map { formatMoney(cents: $0) } ?? "—") → \(formatMoney(cents: fix.newValue)) [kênh \(fix.channel.rawValue)]")
+                                Text(LF("Món #%ld: %@ %@ → %@ [kênh %@]", fix.itemIndex + 1, fix.field.rawValue, fix.oldValue.map { formatMoney(cents: $0) } ?? "—", formatMoney(cents: fix.newValue), fix.channel.rawValue))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -2224,11 +2285,11 @@ struct ReviewView: View {
                     // chỉ gợi ý; anh chốt ở đây).
                     if !landingFields.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Một số số trên tờ này là ƯỚC TÍNH bằng cơ chế thuế (tờ khó đọc): \(landingDetail)")
+                            Text(LF("Một số số trên tờ này là ƯỚC TÍNH bằng cơ chế thuế (tờ khó đọc): %@", landingDetail))
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                             if !landingAreaText.isEmpty {
-                                Text("Khu vực áp thuế: \(landingAreaText)")
+                                Text(LF("Khu vực áp thuế: %@", landingAreaText))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -2257,7 +2318,7 @@ struct ReviewView: View {
                             .foregroundStyle(.secondary)
                     }
                     if draft.result.vendor == nil, let suggestion = draft.result.vendorSuggestion {
-                        Text("Chưa rõ tiệm — gợi ý từ món đặc trưng: \(suggestion) (chưa tự điền; đúng thì anh gõ vào ô Tiệm ở trên).")
+                        Text(LF("Chưa rõ tiệm — gợi ý từ món đặc trưng: %@ (chưa tự điền; đúng thì anh gõ vào ô Tiệm ở trên).", suggestion))
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
@@ -2271,9 +2332,9 @@ struct ReviewView: View {
                         LabeledContent("Mã cửa hàng", value: store)
                     }
                     if let last4 = draft.result.cardLast4 {
-                        LabeledContent("Thẻ đọc được", value: "\(draft.result.cardBrand ?? "Thẻ") •• \(last4)")
+                        LabeledContent("Thẻ đọc được", value: "\(draft.result.cardBrand ?? L("Thẻ")) •• \(last4)")
                     } else {
-                        LabeledContent("Thẻ đọc được", value: "Không thấy dòng thẻ")
+                        LabeledContent("Thẻ đọc được", value: L("Không thấy dòng thẻ"))
                     }
                     // V3 (Pha 4): provenance của các trường tiền —
                     // chỉ hiện khi số KHÔNG phải đọc thẳng (suy
@@ -2282,7 +2343,7 @@ struct ReviewView: View {
                     ForEach(["subtotal", "taxes", "total"], id: \.self) { key in
                         if let prov = draft.provenance[key],
                            let caption = provenanceCaption(prov) {
-                            Text("\(key == "subtotal" ? "Tạm tính" : key == "taxes" ? "Thuế" : "Tổng"): \(caption)")
+                            Text("\(key == "subtotal" ? L("Tạm tính") : key == "taxes" ? L("Thuế") : L("Tổng")): \(caption)")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
@@ -2291,7 +2352,7 @@ struct ReviewView: View {
 
                 Section("Phân loại — gợi ý theo thẻ, anh đổi được") {
                     if !reasonText.isEmpty {
-                        Text(reasonText)
+                        Text(L(reasonText))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -2303,7 +2364,7 @@ struct ReviewView: View {
                     .pickerStyle(.segmented)
                     Picker("Mục", selection: $selectedCategory) {
                         ForEach(categoryOptions, id: \.self) { option in
-                            Text(option).tag(option)
+                            Text(L(option)).tag(option)
                         }
                     }
                     if selectedKind == .business {
@@ -2312,12 +2373,12 @@ struct ReviewView: View {
                 }
 
                 if !draft.result.items.isEmpty {
-                    Section("Từng món đọc được (\(draft.result.items.count))") {
+                    Section(LF("Từng món đọc được (%ld)", draft.result.items.count)) {
                         ForEach(Array(draft.result.items.enumerated()), id: \.offset) { index, item in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.name).font(.callout.weight(.medium))
-                                    Text("SL \(item.qty)" + (item.taxFlag.map { " · cờ \($0)" } ?? ""))
+                                    Text(LF("SL %ld", item.qty) + (item.taxFlag.map { LF(" · cờ %@", $0) } ?? ""))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     // V3 (Pha 4): provenance mức món
@@ -2403,10 +2464,10 @@ struct ReviewView: View {
                                 withAnimation { proxy.scrollTo("rv-\(next)", anchor: .center) }
                             }
                         } label: {
-                            Label("Cờ kế tiếp (\(flagJumpTargets.count))",
+                            Label(LF("Cờ kế tiếp (%ld)", flagJumpTargets.count),
                                   systemImage: "flag.fill")
                         }
-                        .accessibilityLabel("Tới cờ kế tiếp, \(flagJumpTargets.count) chỗ cần xem")
+                        .accessibilityLabel(LF("Tới cờ kế tiếp, %ld chỗ cần xem", flagJumpTargets.count))
                     }
                 }
             }
@@ -2448,7 +2509,7 @@ struct ReviewView: View {
                 // thực tế đã khớp (TC# / khoá yếu) — bản cũ
                 // luôn nói "cùng mã TC#" kể cả khi khớp bằng
                 // khoá yếu suy từ tiệm + ngày + tổng.
-                Text("Mã chống trùng của tờ này khớp \(duplicateCount) hoá đơn đã lưu (\(dedupeKeyKindText(currentDedupeKey()))). Anh kiểm tra kẻo tính trùng 2 lần.")
+                Text(LF("Mã chống trùng của tờ này khớp %ld hoá đơn đã lưu (%@). Anh kiểm tra kẻo tính trùng 2 lần.", duplicateCount, dedupeKeyKindText(currentDedupeKey())))
             }
             .alert("Lưu không thành công", isPresented: $saveFailed) {
                 Button("Đã hiểu", role: .cancel) {}
@@ -2462,7 +2523,7 @@ struct ReviewView: View {
     /// V3 (Pha 4): pill hiện diện trường đọc được — ✓ xanh khi bộ
     /// đọc tìm thấy trường, — xám khi không (không suy diễn).
     private func presencePill(_ label: String, _ present: Bool) -> some View {
-        Text("\(present ? "✓" : "—") \(label)")
+        Text("\(present ? "✓" : "—") \(L(label))")
             .font(.caption2)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -2696,14 +2757,14 @@ struct ReviewView: View {
 
     /// P2-0/C-6: mô tả loại khoá cho chữ cảnh báo trùng.
     private func dedupeKeyKindText(_ key: String?) -> String {
-        guard let key else { return "cùng mã chống trùng" }
+        guard let key else { return L("cùng mã chống trùng") }
         if key.hasPrefix("GEN|") {
-            return "khoá yếu: cùng tiệm + ngày + tổng tiền — có thể là hai lần mua giống hệt"
+            return L("khoá yếu: cùng tiệm + ngày + tổng tiền — có thể là hai lần mua giống hệt")
         }
         if key.hasPrefix("SAMS-TC-") || key.hasPrefix("TC-") {
-            return "cùng mã TC#"
+            return L("cùng mã TC#")
         }
-        return "cùng mã chống trùng của tiệm"
+        return L("cùng mã chống trùng của tiệm")
     }
 
     /// FL-287 (gắn log chẩn đoán, KHÔNG đổi hành vi): dạng của
@@ -3048,7 +3109,7 @@ struct DuplicateCompareView: View {
     @ViewBuilder
     private func column(_ r: Receipt, title: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            Text(L(title)).font(.caption.weight(.bold)).foregroundStyle(.secondary)
             Group {
                 if let name = r.allOriginalImageFileNames.first,
                    let image = ImageStore.load(fileName: name) {
@@ -3064,7 +3125,7 @@ struct DuplicateCompareView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 220)
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            Text(r.vendor.isEmpty ? "(Chưa rõ tiệm)" : r.vendor)
+            Text(r.vendor.isEmpty ? L("(Chưa rõ tiệm)") : r.vendor)
                 .font(.callout.weight(.semibold))
             Text(r.date.formatted(date: .abbreviated, time: .shortened))
                 .font(.caption)
@@ -3074,7 +3135,7 @@ struct DuplicateCompareView: View {
             if let last4 = r.cardLast4 {
                 Text("•• \(last4)").font(.caption).foregroundStyle(.secondary)
             }
-            Text(r.status == .reviewed ? "Đã duyệt" : "Chờ duyệt")
+            Text(r.status == .reviewed ? L("Đã duyệt") : L("Chờ duyệt"))
                 .font(.caption).foregroundStyle(.secondary)
             if r.excludedFromTotals {
                 Text("Đã loại khỏi tổng").font(.caption).foregroundStyle(.secondary)
