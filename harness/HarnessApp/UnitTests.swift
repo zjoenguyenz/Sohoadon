@@ -1757,14 +1757,14 @@ enum HarnessUnitTests {
         let mEntries = (try? Data(contentsOf: murl)).flatMap { try? ZipReader.entries(of: $0) } ?? []
         let index = mEntries.first { $0.name == AccountantExport.indexName }
             .map { ExportCSV.parse($0.data) } ?? []
-        let missingRows = index.filter { $0.last?.hasPrefix("THIEU") == true }
+        let missingRows = index.filter { $0.last?.hasPrefix("MISSING") == true }
         check("EX07-muc-luc-dem-va-goi-ten-file-thieu",
               summary?.filesIncluded == 1 && summary?.filesMissing == 2
               && summary?.receiptsWithMissing == ["BBBB2222", "CCCC3333"]
               && missingRows.count == 2
               && missingRows.contains { $0[1] == "BBBB2222" && $0[11] == "y.jpg" }
               && missingRows.contains { $0[1] == "CCCC3333" }
-              && index.last?.first == "TONG"
+              && index.last?.first == "TOTAL"
               && mEntries.contains { $0.data == Data([1, 2, 3]) })
 
         // TaxReportMath == thuật toán cũ của ReportsView (tham chiếu chép lại).
@@ -1820,7 +1820,7 @@ enum HarnessUnitTests {
         let (csv2, _) = TaxPackCSV.document([withLine, noLine, unknownSrc])
         let parsed = ExportCSV.parse(csv2)
         let sc = parsed.first!.firstIndex(of: "schedule_c")!
-        let srcTax = parsed.first!.firstIndex(of: "nguon_thue")!
+        let srcTax = parsed.first!.firstIndex(of: "source_tax")!
         let byID = Dictionary(uniqueKeysWithValues: parsed.dropFirst().map { ($0[1], $0) })
         let summ = TaxPackCSV.scheduleCSummary([withLine, noLine])
         check("EX11-khong-bia-dong-schedule-c",
@@ -1828,8 +1828,8 @@ enum HarnessUnitTests {
               && summ.lines.count == 1 && summ.unassignedCount == 1)
         check("EX12-nhan-uoc-tinh-va-khong-ro-nguon",
               byID["L2"]?[srcTax] == EstimateRule.label
-              && byID["L1"]?[srcTax] == "doc/nhap"
-              && byID["L3"]?[srcTax] == "khong_ro_nguon")
+              && byID["L1"]?[srcTax] == "read_or_entered"
+              && byID["L3"]?[srcTax] == "source_unknown")
         check("EX13-luat-uoc-tinh-than-trong",
               EstimateRule.estimatedFields(landingFlag: true, rawSubtotalMissing: true,
                                            rawTaxMissing: true, rawTotalMissing: false,

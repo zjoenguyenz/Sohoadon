@@ -370,18 +370,47 @@ enum EstimateRule {
         return out.subtracting(userEntered)
     }
 
-    static let label = "ƯỚC TÍNH"
+    /// L10N (2026-12-05): file xuất cho kế toán bằng tiếng Anh.
+    static let label = "ESTIMATED"
+}
+
+// MARK: - L10N: tên mục chi bằng tiếng Anh (file xuất cho kế toán)
+// Mục chi LƯU nguyên văn tiếng Việt trên từng tờ (không đổi dữ liệu);
+// chỉ lúc xuất mới đổi sang tiếng Anh. Mục anh tự đặt (không có trong
+// bảng) giữ nguyên chữ.
+
+enum CategoryNames {
+    static let englishByVietnamese: [String: String] = [
+        "Vật Tư (Supplies)": "Supplies",
+        "Hàng Hoá/Giá Vốn (Inventory/COGS)": "Inventory/COGS",
+        "Thiết Bị (Equipment)": "Equipment",
+        "Ăn Uống (Meals)": "Meals",
+        "Đi Lại (Travel)": "Travel",
+        "Xe & Xăng (Vehicle/Fuel)": "Vehicle/Fuel",
+        "Văn Phòng (Office)": "Office",
+        "Phần Mềm (Software)": "Software",
+        "Điện Nước/Internet (Utilities)": "Utilities",
+        "Khác (Other)": "Other",
+        "Đi Chợ": "Groceries",
+        "Nhà Cửa": "Home",
+        "Y Tế": "Medical",
+        "Khác": "Other",
+    ]
+
+    static func english(_ category: String) -> String {
+        englishByVietnamese[category] ?? category
+    }
 }
 
 // MARK: - A2: gói file gốc cho kế toán
 
 enum AccountantExport {
-    static let indexName = "muc-luc.csv"
+    static let indexName = "index.csv"
 
     static let indexHeader = [
-        "stt", "ma_to", "ngay", "tiem", "phan_loai", "trang_thai", "chinh_thuc",
-        "tong_in", "so_da_tra", "the", "schedule_c", "file_goc_tren_may",
-        "file_trong_zip", "tinh_trang_file",
+        "no", "receipt_id", "date", "vendor", "classification", "review_status", "official",
+        "printed_total", "amount_paid", "card", "schedule_c", "original_file_on_device",
+        "file_in_zip", "file_status",
     ]
 
     struct Summary: Equatable {
@@ -403,7 +432,7 @@ enum AccountantExport {
         }
         let trimmed = out.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         let cut = String(trimmed.prefix(max))
-        return cut.isEmpty ? "khong-ro" : cut.uppercased()
+        return cut.isEmpty ? "UNKNOWN" : cut.uppercased()
     }
 
     static func isoDay(_ d: Date) -> String {
@@ -426,20 +455,20 @@ enum AccountantExport {
     /// File thiếu: một dòng THIẾU trong mục lục + đếm ở dòng TỔNG.
     @discardableResult
     static func write(_ receipts: [ExportReceiptInput], into zip: ZipWriter,
-                      folder: String = "goc", indexPath: String = indexName) throws -> Summary {
+                      folder: String = "originals", indexPath: String = indexName) throws -> Summary {
         var s = Summary()
         var rows: [[String]] = []
         for (n, r) in receipts.enumerated() {
             s.receipts += 1
             let base = [String(n + 1), r.id, isoDay(r.date), r.vendor, r.kindNormalized,
-                        r.isNeedsReview ? "cho_duyet" : "da_duyet",
-                        r.isOfficial ? "co" : "khong",
+                        r.isNeedsReview ? "needs_review" : "reviewed",
+                        r.isOfficial ? "yes" : "no",
                         ExportCSV.dollars(r.totalCents), ExportCSV.dollars(r.countedCents),
                         r.cardLast4 ?? "", r.scheduleCLine ?? ""]
             if r.originals.isEmpty {
                 s.filesMissing += 1
                 s.receiptsWithMissing.append(r.id)
-                rows.append(base + ["", "", "THIEU — to khong ghi ten file goc nao"])
+                rows.append(base + ["", "", "MISSING — receipt has no original file recorded"])
                 continue
             }
             var missingHere = false
@@ -448,19 +477,19 @@ enum AccountantExport {
                     let name = entryName(folder: folder, receipt: r, index: k, localName: f.localName)
                     try zip.add(name: name, data: data)
                     s.filesIncluded += 1
-                    rows.append(base + [f.localName, name, "co"])
+                    rows.append(base + [f.localName, name, "included"])
                 } else {
                     s.filesMissing += 1
                     missingHere = true
-                    rows.append(base + [f.localName, "", "THIEU — khong co tren may"])
+                    rows.append(base + [f.localName, "", "MISSING — not on device"])
                 }
             }
             if missingHere { s.receiptsWithMissing.append(r.id) }
         }
-        rows.append(["TONG", "", "", "\(s.receipts) to", "", "", "",
+        rows.append(["TOTAL", "", "", "\(s.receipts) receipts", "", "", "",
                      "", "", "", "", "",
-                     "\(s.filesIncluded) file trong zip",
-                     "\(s.filesMissing) file THIEU (\(s.receiptsWithMissing.count) to)"])
+                     "\(s.filesIncluded) files in zip",
+                     "\(s.filesMissing) files MISSING (\(s.receiptsWithMissing.count) receipts)"])
         try zip.add(name: indexPath, data: ExportCSV.document(header: indexHeader, rows: rows))
         return s
     }
@@ -538,9 +567,9 @@ enum TaxReportMath {
 
 enum TaxPackCSV {
     static let header = [
-        "stt", "ma_to", "ngay", "tiem", "phan_loai", "muc", "schedule_c",
-        "tam_tinh", "thue", "tong_in", "tip", "so_da_tra",
-        "nguon_tam_tinh", "nguon_thue", "nguon_tong", "the", "muc_dich_business",
+        "no", "receipt_id", "date", "vendor", "classification", "category", "schedule_c",
+        "subtotal", "tax", "printed_total", "tip", "amount_paid",
+        "source_subtotal", "source_tax", "source_total", "card", "business_purpose",
     ]
 
     /// Dòng nguồn số cho từng trường: "ƯỚC TÍNH" khi hạ cánh thuế,
@@ -548,7 +577,7 @@ enum TaxPackCSV {
     /// khi mất hồ sơ đọc (không khẳng định điều không biết).
     static func source(_ r: ExportReceiptInput, field: String) -> String {
         if r.estimatedFields.contains(field) { return EstimateRule.label }
-        return r.provenanceKnown ? "doc/nhap" : "khong_ro_nguon"
+        return r.provenanceKnown ? "read_or_entered" : "source_unknown"
     }
 
     /// CSV chi tiết: CHỈ tờ chính thức của năm. Schedule C = đúng giá
@@ -560,7 +589,7 @@ enum TaxPackCSV {
         for (n, r) in official.enumerated() {
             rows.append([
                 String(n + 1), r.id, AccountantExport.isoDay(r.date), r.vendor,
-                r.kindNormalized, r.category, r.scheduleCLine ?? "",
+                r.kindNormalized, CategoryNames.english(r.category), r.scheduleCLine ?? "",
                 ExportCSV.dollars(r.subtotalCents), ExportCSV.dollars(r.taxCents),
                 ExportCSV.dollars(r.totalCents), ExportCSV.dollars(r.tipCents),
                 ExportCSV.dollars(r.countedCents),
@@ -575,8 +604,8 @@ enum TaxPackCSV {
     /// theo loại — phải bằng ĐÚNG tổng màn Báo Cáo. Lệch -> không xuất.
     static func verify(_ csv: Data, against totals: TaxReportMath.Totals) -> Bool {
         let rows = ExportCSV.parse(csv)
-        guard let head = rows.first, let kindCol = head.firstIndex(of: "phan_loai"),
-              let paidCol = head.firstIndex(of: "so_da_tra") else { return false }
+        guard let head = rows.first, let kindCol = head.firstIndex(of: "classification"),
+              let paidCol = head.firstIndex(of: "amount_paid") else { return false }
         var p = 0, b = 0, u = 0
         for r in rows.dropFirst() {
             guard r.count == head.count, let c = ExportCSV.cents(fromDollars: r[paidCol]) else {

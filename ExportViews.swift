@@ -115,7 +115,7 @@ enum ExportBuilder {
     static func accountantZip(_ inputs: [ExportReceiptInput], label: String)
         throws -> (url: URL, summary: AccountantExport.Summary) {
         let url = try exportsDirectory()
-            .appendingPathComponent("GL-Keeper-goc-\(label).zip")
+            .appendingPathComponent("GL-Keeper-originals-\(label).zip")
         let zip = try ZipWriter(url: url)
         let summary = try AccountantExport.write(inputs, into: zip)
         try zip.finish()
@@ -123,7 +123,7 @@ enum ExportBuilder {
         for r in inputs {
             for (k, f) in r.originals.enumerated() {
                 if let d = f.data {
-                    expected[AccountantExport.entryName(folder: "goc", receipt: r,
+                    expected[AccountantExport.entryName(folder: "originals", receipt: r,
                                                         index: k, localName: f.localName)] = d
                 }
             }
@@ -147,19 +147,19 @@ enum ExportBuilder {
         let url = try exportsDirectory()
             .appendingPathComponent("GL-Keeper-TaxPack-\(year).zip")
         let zip = try ZipWriter(url: url)
-        let pdfName = "TaxPack-\(year)/tom-tat-\(year).pdf"
-        let csvName = "TaxPack-\(year)/chi-tiet-schedule-c-\(year).csv"
+        let pdfName = "TaxPack-\(year)/summary-\(year).pdf"
+        let csvName = "TaxPack-\(year)/schedule-c-detail-\(year).csv"
         let indexName = "TaxPack-\(year)/\(AccountantExport.indexName)"
         try zip.add(name: pdfName, data: pdf)
         try zip.add(name: csvName, data: csv)
         try AccountantExport.write(official, into: zip,
-                                   folder: "TaxPack-\(year)/goc", indexPath: indexName)
+                                   folder: "TaxPack-\(year)/originals", indexPath: indexName)
         try zip.finish()
         var expected: [String: Data] = [pdfName: pdf, csvName: csv]
         for r in official {
             for (k, f) in r.originals.enumerated() {
                 if let d = f.data {
-                    expected[AccountantExport.entryName(folder: "TaxPack-\(year)/goc", receipt: r,
+                    expected[AccountantExport.entryName(folder: "TaxPack-\(year)/originals", receipt: r,
                                                         index: k, localName: f.localName)] = d
                 }
             }
@@ -191,33 +191,37 @@ enum TaxPackPDF {
         func money(_ c: Int) -> String { "$" + ExportCSV.dollars(c) }
 
         var lines: [(String, UIFont, String?)] = []   // (trái, font, phải)
+        // L10N (2026-12-05): PDF cho kế toán luôn bằng tiếng Anh.
+        func kindName(_ k: String) -> String {
+            k == "business" ? "Business" : (k == "personal" ? "Personal" : "Unclassified")
+        }
         lines.append(("GL-Keeper — Tax Pack \(year)", title, nil))
-        lines.append(("Tạo lúc \(AccountantExport.isoDay(Date())) · chỉ tính tờ CHÍNH THỨC (đã duyệt, không bị loại khỏi tổng)", body, nil))
+        lines.append(("Generated \(AccountantExport.isoDay(Date())) · OFFICIAL receipts only (reviewed, not excluded from totals)", body, nil))
         lines.append(("", body, nil))
-        lines.append(("Tổng năm \(year)", bold, nil))
-        lines.append(("Cá nhân", body, money(totals.personal)))
+        lines.append(("Totals for \(year)", bold, nil))
+        lines.append(("Personal", body, money(totals.personal)))
         lines.append(("Business", body, money(totals.business)))
-        if totals.unknown != 0 { lines.append(("Chưa rõ loại", body, money(totals.unknown))) }
-        lines.append(("\(totals.count) hoá đơn trong năm · \(totals.needsReviewCount) tờ đang chờ duyệt (\(money(totals.pending))) — chưa tính vào tổng", body, nil))
+        if totals.unknown != 0 { lines.append(("Unclassified", body, money(totals.unknown))) }
+        lines.append(("\(totals.count) receipts in the year · \(totals.needsReviewCount) awaiting review (\(money(totals.pending))) — not included in totals", body, nil))
         lines.append(("", body, nil))
-        lines.append(("Schedule C — theo dòng ĐÃ LƯU trên từng tờ business", bold, nil))
+        lines.append(("Schedule C — by the line SAVED on each business receipt", bold, nil))
         for l in sched.lines {
-            lines.append(("\(l.line) · \(l.count) tờ", body, money(l.total)))
+            lines.append(("\(l.line) · \(l.count) receipts", body, money(l.total)))
         }
-        lines.append(("Chưa gán dòng Schedule C · \(sched.unassignedCount) tờ", body, money(sched.unassignedTotal)))
-        lines.append(("(Tờ chưa có dòng Schedule C được để riêng — app không tự gán dòng.)", body, nil))
+        lines.append(("No Schedule C line assigned · \(sched.unassignedCount) receipts", body, money(sched.unassignedTotal)))
+        lines.append(("(Receipts without a Schedule C line are listed separately — the app never assigns a line on its own.)", body, nil))
         lines.append(("", body, nil))
-        lines.append(("Theo mục (giống màn Báo Cáo Thuế)", bold, nil))
+        lines.append(("By category", bold, nil))
         for c in categories {
-            lines.append(("\(c.kindNormalized == "business" ? "Business" : "Cá nhân") · \(c.name) · \(c.count) tờ", body, money(c.total)))
+            lines.append(("\(kindName(c.kindNormalized)) · \(CategoryNames.english(c.name)) · \(c.count) receipts", body, money(c.total)))
         }
         lines.append(("", body, nil))
-        lines.append(("Ghi chú nguồn số", bold, nil))
-        lines.append(("\(estimateCount) tờ có số \(EstimateRule.label) (hạ cánh thuế) — cột nguon_* trong CSV ghi rõ trường nào.", body, nil))
+        lines.append(("Source notes", bold, nil))
+        lines.append(("\(estimateCount) receipts have \(EstimateRule.label) amounts (derived from the tax rate) — the source_* columns in the CSV name each field.", body, nil))
         if unknownSource > 0 {
-            lines.append(("\(unknownSource) tờ không còn hồ sơ đọc — nguồn số ghi \"khong_ro_nguon\".", body, nil))
+            lines.append(("\(unknownSource) receipts no longer have a read record — source marked \"source_unknown\".", body, nil))
         }
-        lines.append(("File gốc thiếu: \(missingFiles) — liệt kê tên trong muc-luc.csv.", body, nil))
+        lines.append(("Missing original files: \(missingFiles) — names listed in index.csv.", body, nil))
 
         return renderer.pdfData { ctx in
             var y = page.maxY   // ép mở trang đầu
@@ -315,7 +319,7 @@ struct AccountantExportView: View {
                     Text(errorText).font(.callout).foregroundStyle(.red)
                 }
             } footer: {
-                Text("File gốc vào ZIP NGUYÊN BYTE. Tờ thiếu file gốc vẫn có dòng THIẾU trong muc-luc.csv và được đếm ở dòng TỔNG. App chỉ đọc dữ liệu — không sửa tờ nào.")
+                Text("File gốc vào ZIP NGUYÊN BYTE. Tờ thiếu file gốc vẫn có dòng MISSING trong index.csv và được đếm ở dòng TOTAL. App chỉ đọc dữ liệu — không sửa tờ nào.")
             }
         }
         .navigationTitle("Gói file gốc cho kế toán")
